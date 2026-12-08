@@ -194,6 +194,9 @@ export default async function handler(req: any, res: any) {
   const { status, xml } = await buildSitemapXml(type);
   res.statusCode = status;
   res.setHeader("Content-Type", "application/xml; charset=utf-8");
-  res.setHeader("Cache-Control", "public, s-maxage=300, stale-while-revalidate=3600");
+  // Approval changes must be visible on the next request, not after a CDN cache expires.
+  res.setHeader("Cache-Control", "no-store, max-age=0");
+  res.setHeader("CDN-Cache-Control", "no-store");
+  res.setHeader("Vercel-CDN-Cache-Control", "no-store");
   res.end(xml);
 }
