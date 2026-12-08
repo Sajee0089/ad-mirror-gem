@@ -116,7 +116,7 @@ const STATIC_PAGES = [
     path: "/",
     title: "Ads SL | Free Classified Ads Sri Lanka — Spa Ads, Personal Ads",
     description:
-      "Ads SL is Sri Lanka's free classified ads platform. Browse spa ads, personal ads, marriage proposals, rooms and more across all 25 districts. Post your ad free.",
+      "Post and browse free Lanka Ads, SL Ads, Hela Ads, spa ads and personal ads in Sri Lanka. Discover local listings across Colombo and beyond.",
     h1: "Ads SL — Free Classified Ads in Sri Lanka",
     intro:
       "Browse and post free classified ads across Sri Lanka. Find spa services, personal ads, marriage proposals, rooms for rent and more in Colombo, Kandy, Galle and all 25 districts.",

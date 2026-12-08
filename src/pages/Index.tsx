@@ -277,7 +277,7 @@ const Index = () => {
     <div className="min-h-screen bg-background">
       <PageSeo
         title="SL Ads | Free Classified Ads Sri Lanka — Personal Ads, Spa Ads"
-        description="Ads SL is Sri Lanka's free classified ads platform. Browse SL personal ads, spa ads, marriage proposals and more across all 25 districts. Post your ad free."
+        description="Post and browse free Lanka Ads, SL Ads, Hela Ads, spa ads and personal ads in Sri Lanka. Discover local listings across Colombo and beyond."
         canonical="https://www.ads-sl.com/"
       />
 
