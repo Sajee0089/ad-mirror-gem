@@ -21,6 +21,7 @@ export type Database = {
           id: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           ad_id: string
           created_at?: string
@@ -50,6 +51,7 @@ export type Database = {
           id: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           ad_id: string
           created_at?: string
@@ -96,6 +98,7 @@ export type Database = {
           verified_member: boolean
           view_count: number
         }
+        ComputedFields: never
         Insert: {
           additional_image_urls?: string[]
           approved_at?: string | null
@@ -151,6 +154,7 @@ export type Database = {
           id: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           blocked_by?: string | null
           created_at?: string
@@ -177,6 +181,7 @@ export type Database = {
           title: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           author?: string | null
           content: string
@@ -207,6 +212,7 @@ export type Database = {
           email: string
           id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           email: string
@@ -226,6 +232,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -261,7 +268,7 @@ export type Database = {
         Args: { _ad_id: string; _count: number }
         Returns: undefined
       }
-      is_admin: { Args: never; Returns: boolean }
+      is_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
       slugify: { Args: { input: string }; Returns: string }
     }
     Enums: {
