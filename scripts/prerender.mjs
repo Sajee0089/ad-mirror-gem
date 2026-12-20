@@ -114,9 +114,9 @@ function writeRoute(routePath, html) {
 const STATIC_PAGES = [
   {
     path: "/",
-    title: "Ads SL | Free Classified Ads Sri Lanka — Spa Ads, Personal Ads",
+    title: "Ads SL – SL Ads & Free Classified Ads in Sri Lanka",
     description:
-      "Post and browse free Lanka Ads, SL Ads, Hela Ads, spa ads and personal ads in Sri Lanka. Discover local listings across Colombo and beyond.",
+      "Post and browse free SL Ads and Lanka Ads in Sri Lanka. Find spa ads, personal ads, rooms and local listings in Colombo, Kandy and beyond.",
     h1: "Ads SL — Free Classified Ads in Sri Lanka",
     intro:
       "Browse and post free classified ads across Sri Lanka. Find spa services, personal ads, marriage proposals, rooms for rent and more in Colombo, Kandy, Galle and all 25 districts.",

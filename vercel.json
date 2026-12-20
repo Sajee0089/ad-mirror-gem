@@ -38,6 +38,10 @@
       "destination": "/api/sitemap?type=:name"
     },
     {
+      "source": "/__app-shell",
+      "destination": "/index.html"
+    },
+    {
       "source": "/",
       "destination": "/api/render?route=/"
     },
@@ -127,6 +131,13 @@
         { "key": "Cache-Control", "value": "no-store, max-age=0" },
         { "key": "CDN-Cache-Control", "value": "no-store" },
         { "key": "Vercel-CDN-Cache-Control", "value": "no-store" }
+      ]
+    },
+    {
+      "source": "/__app-shell",
+      "headers": [
+        { "key": "X-Robots-Tag", "value": "noindex, nofollow" },
+        { "key": "Cache-Control", "value": "no-store" }
       ]
     },
     {

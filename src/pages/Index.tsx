@@ -6,9 +6,8 @@ import type { AdType } from "@/components/AdCard";
 import AdDetailModal from "@/components/AdDetailModal";
 import ClearCacheButton from "@/components/ClearCacheButton";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
-import { Button } from "@/components/ui/button";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import SeoPagination from "@/components/SeoPagination";
 import { supabase } from "@/integrations/supabase/client";
 import { publicSupabase } from "@/lib/publicSupabase";
 import { toast } from "sonner";
@@ -64,11 +63,15 @@ const Index = () => {
   const [selectedDistrict, setSelectedDistrict] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [isAdmin, setIsAdmin] = useState(false);
-  const [currentPage, setCurrentPage] = useState(() => {
-    if (typeof window === "undefined") return 1;
-    const saved = sessionStorage.getItem("indexCurrentPage");
-    return saved ? Math.max(1, parseInt(saved, 10) || 1) : 1;
-  });
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requestedPage = Number(searchParams.get("page") || "1");
+  const currentPage = Number.isInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;
+  const setCurrentPage = (page: number) => {
+    const next = new URLSearchParams(searchParams);
+    if (page > 1) next.set("page", String(page));
+    else next.delete("page");
+    setSearchParams(next);
+  };
   const isInitialPageRender = useRef(true);
   const ADS_PER_PAGE = 15;
 
@@ -257,28 +260,12 @@ const Index = () => {
     setModalOpen(true);
   };
 
-  const getPageNumbers = () => {
-    const pages: (number | string)[] = [];
-    if (totalPages <= 5) {
-      for (let i = 1; i <= totalPages; i++) pages.push(i);
-    } else {
-      pages.push(1);
-      if (currentPage > 3) pages.push("...");
-      for (let i = Math.max(2, currentPage - 1); i <= Math.min(totalPages - 1, currentPage + 1); i++) {
-        pages.push(i);
-      }
-      if (currentPage < totalPages - 2) pages.push("...");
-      pages.push(totalPages);
-    }
-    return pages;
-  };
-
   return (
     <div className="min-h-screen bg-background">
       <PageSeo
-        title="SL Ads | Free Classified Ads Sri Lanka — Personal Ads, Spa Ads"
-        description="Post and browse free Lanka Ads, SL Ads, Hela Ads, spa ads and personal ads in Sri Lanka. Discover local listings across Colombo and beyond."
-        canonical="https://www.ads-sl.com/"
+        title="Ads SL – SL Ads & Free Classified Ads in Sri Lanka"
+        description="Post and browse free SL Ads and Lanka Ads in Sri Lanka. Find spa ads, personal ads, rooms and local listings in Colombo, Kandy and beyond."
+        canonical={`https://www.ads-sl.com/${currentPage > 1 ? `?page=${currentPage}` : ""}`}
       />
 
       <Navbar />
@@ -359,45 +346,7 @@ const Index = () => {
               </div>
             )}
 
-            {totalPages > 1 && (
-              <div className="flex items-center justify-center gap-1.5 mt-6 mb-4 flex-wrap">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                  disabled={currentPage === 1}
-                  className="gap-1"
-                >
-                  <ChevronLeft className="w-4 h-4" />
-                  Prev
-                </Button>
-                {getPageNumbers().map((page, idx) =>
-                  typeof page === "string" ? (
-                    <span key={`ellipsis-${idx}`} className="px-2 text-muted-foreground">…</span>
-                  ) : (
-                    <Button
-                      key={page}
-                      variant={currentPage === page ? "default" : "outline"}
-                      size="sm"
-                      className="min-w-[36px]"
-                      onClick={() => setCurrentPage(page)}
-                    >
-                      {page}
-                    </Button>
-                  )
-                )}
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                  disabled={currentPage === totalPages}
-                  className="gap-1"
-                >
-                  Next
-                  <ChevronRight className="w-4 h-4" />
-                </Button>
-              </div>
-            )}
+            <SeoPagination currentPage={currentPage} totalPages={totalPages} />
 
             {/* Structured SEO footer columns */}
             <section className="mt-12 border-t border-border pt-8 grid grid-cols-2 md:grid-cols-4 gap-6 text-xs">
@@ -446,15 +395,13 @@ const Index = () => {
 
             {/* SEO Content */}
             <footer className="mt-12 border-t border-border pt-8 pb-4 text-muted-foreground text-xs leading-relaxed space-y-4">
-              <h2 className="text-sm font-semibold text-foreground">SL Ads & Srilankan Spa Ada – Sri Lanka's #1 Free Classified Platform</h2>
+              <h2 className="text-sm font-semibold text-foreground">SL Ads & Lanka Ads – Free Classifieds Across Sri Lanka</h2>
               <p>
-                Welcome to Ads SL (also known as <strong>Ada SL</strong>), the leading <strong>SL ads</strong> platform for browsing and posting free classified ads across all 25 districts in Sri Lanka.
-                Whether you're searching for <strong>spa ada</strong> in Colombo, <strong>srilankan spa</strong> services in Kandy or Galle, <strong>srilankan ads</strong> for rooms and rentals, or genuine personal ads and marriage proposals,
-                Ads SL connects buyers and sellers across Sri Lanka instantly.
+                Welcome to <strong>Ads SL</strong>, a free classified advertising platform covering all 25 districts in Sri Lanka.
+                Browse <strong>SL Ads</strong> and <strong>Lanka Ads</strong> for spa services in Colombo, Kandy and Galle, rooms and rentals, personal ads, and marriage proposals.
               </p>
               <p>
-                Our platform features verified <strong>sl spa ada</strong> providers, genuine personal ads, and trusted marriage proposals from every district.
-                Post your free ad today and reach thousands of users browsing <strong>ada sl</strong>, <strong>srilankan ads</strong>, and <strong>spa ada</strong> listings every day.
+                Explore current local listings, contact advertisers directly, or post your own free ad. Every submission is reviewed before publication to help keep the marketplace useful and trustworthy.
               </p>
 
               {/* Internal links - Categories */}
@@ -485,11 +432,8 @@ const Index = () => {
                 <h3 className="text-xs font-semibold text-foreground mb-2">Popular Searches</h3>
                 <div className="flex flex-wrap gap-1.5">
                   <Link to="/spa-ads" className="px-2 py-1 rounded bg-muted hover:bg-primary/10 hover:text-primary transition-colors">SL ads</Link>
-                  <Link to="/spa-ads" className="px-2 py-1 rounded bg-muted hover:bg-primary/10 hover:text-primary transition-colors">Spa ada</Link>
-                  <Link to="/spa-ads" className="px-2 py-1 rounded bg-muted hover:bg-primary/10 hover:text-primary transition-colors">SL spa ada</Link>
-                  <Link to="/spa-ads" className="px-2 py-1 rounded bg-muted hover:bg-primary/10 hover:text-primary transition-colors">Srilankan spa</Link>
-                  <Link to="/" className="px-2 py-1 rounded bg-muted hover:bg-primary/10 hover:text-primary transition-colors">Srilankan ads</Link>
-                  <Link to="/" className="px-2 py-1 rounded bg-muted hover:bg-primary/10 hover:text-primary transition-colors">Ada SL</Link>
+                  <Link to="/spa-ads" className="px-2 py-1 rounded bg-muted hover:bg-primary/10 hover:text-primary transition-colors">Sri Lankan spa ads</Link>
+                  <Link to="/" className="px-2 py-1 rounded bg-muted hover:bg-primary/10 hover:text-primary transition-colors">Lanka Ads</Link>
                   <Link to="/district/colombo" className="px-2 py-1 rounded bg-muted hover:bg-primary/10 hover:text-primary transition-colors">Colombo spa</Link>
                   <Link to="/district/kandy" className="px-2 py-1 rounded bg-muted hover:bg-primary/10 hover:text-primary transition-colors">Kandy ads</Link>
                   <Link to="/district/galle" className="px-2 py-1 rounded bg-muted hover:bg-primary/10 hover:text-primary transition-colors">Galle spa</Link>

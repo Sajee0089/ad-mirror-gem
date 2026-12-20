@@ -4,6 +4,7 @@ import {
   MAIN_SITE_URL,
   MIN_COMBO_ADS_FOR_INDEX,
   categoryByName,
+  deduplicateAds,
   districtToSlug,
   escapeXml,
   fetchSupabase,
@@ -20,6 +21,7 @@ interface AdSitemapRow {
   location: string | null;
   description: string | null;
   image_url: string | null;
+  contact_phone: string | null;
   updated_at: string | null;
   approved_at: string | null;
 }
@@ -45,9 +47,9 @@ function maxDate(a: string | null, b: string | null): string | null {
 }
 
 export async function buildSitemapXml(type: string): Promise<{ status: number; xml: string }> {
-  const ads = await fetchSupabase<AdSitemapRow>(
-    "ads?select=slug,category,location,description,image_url,updated_at,approved_at&status=eq.approved&slug=not.is.null&order=updated_at.desc&limit=50000",
-  );
+  const ads = deduplicateAds(await fetchSupabase<AdSitemapRow>(
+    "ads?select=slug,category,location,description,image_url,contact_phone,updated_at,approved_at&status=eq.approved&slug=not.is.null&order=updated_at.desc&limit=50000",
+  ));
   const blogs = await fetchSupabase<BlogSitemapRow>(
     "blog_posts?select=slug,updated_at,created_at&order=updated_at.desc&limit=5000",
   );
@@ -97,7 +99,7 @@ export async function buildSitemapXml(type: string): Promise<{ status: number; x
     ];
     let xml = `<?xml version="1.0" encoding="UTF-8"?>\n<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n`;
     for (const f of files) {
-      xml += `  <sitemap><loc>${MAIN_SITE_URL}/sitemaps/${f}.xml</loc>${latestAdDate ? `<lastmod>${latestAdDate}</lastmod>` : ""}</sitemap>\n`;
+      xml += `  <sitemap><loc>${MAIN_SITE_URL}/sitemaps/${f}.xml</loc></sitemap>\n`;
     }
     xml += `</sitemapindex>\n`;
     return { status: 200, xml };

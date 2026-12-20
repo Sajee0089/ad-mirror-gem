@@ -102,6 +102,23 @@ export function isThinAdRow(ad: { description?: string | null; image_url?: strin
   return (ad.description || "").trim().length < THIN_AD_DESC_LEN || !(ad.image_url || "").trim();
 }
 
+export function deduplicateAds<T extends {
+  slug?: string | null;
+  title?: string | null;
+  contact_phone?: string | null;
+}>(ads: T[]): T[] {
+  const seen = new Set<string>();
+  return ads.filter((ad) => {
+    const title = (ad.title || "").toLowerCase().replace(/\s+/g, " ").trim();
+    const phone = (ad.contact_phone || "").replace(/\D/g, "");
+    if (!title || !phone) return true;
+    const key = `${title}|${phone}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
 export function extractValidPrice(text?: string | null): number | null {
   if (!text) return null;
   const m = text.match(/\b(?:Rs\.?|LKR|SLR)\s*([1-9][0-9]{2,7}(?:,[0-9]{3})*)\b/i);

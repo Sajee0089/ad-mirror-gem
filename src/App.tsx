@@ -25,6 +25,8 @@ import About from "./pages/About";
 import Privacy from "./pages/Privacy";
 import Terms from "./pages/Terms";
 import Contact from "./pages/Contact";
+import SafetyTips from "./pages/SafetyTips";
+import PostingRules from "./pages/PostingRules";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -49,9 +51,12 @@ const App = () => {
             <Route path="/my-ads" element={<MyAds />} />
             <Route path="/saved-ads" element={<SavedAds />} />
             <Route path="/blogs" element={<Blogs />} />
+            <Route path="/blog" element={<Blogs />} />
             <Route path="/blog/:slug" element={<BlogPost />} />
             <Route path="/about" element={<About />} />
             <Route path="/contact" element={<Contact />} />
+            <Route path="/safety-tips" element={<SafetyTips />} />
+            <Route path="/posting-rules" element={<PostingRules />} />
             <Route path="/privacy-policy" element={<Privacy />} />
             <Route path="/privacy" element={<Privacy />} />
             <Route path="/terms" element={<Terms />} />

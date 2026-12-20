@@ -1,12 +1,12 @@
-import { useParams, Link } from "react-router-dom";
+import { useParams, Link, useSearchParams } from "react-router-dom";
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { publicSupabase } from "@/lib/publicSupabase";
 import Navbar from "@/components/Navbar";
 import AdCard from "@/components/AdCard";
 import type { AdType } from "@/components/AdCard";
-import { Button } from "@/components/ui/button";
-import { ChevronLeft, ChevronRight, Tag, MapPin } from "lucide-react";
+import SeoPagination from "@/components/SeoPagination";
+import { ChevronRight, Tag, MapPin } from "lucide-react";
 import { districts } from "@/data/districts";
 import { SITE_URL, categoryFromSlug, districtFromSlug, districtToSlug, categorySlugMap, getDistrictUrl } from "@/lib/seo";
 import PageSeo from "@/components/PageSeo";
@@ -23,10 +23,10 @@ function getTimeAgo(dateStr: string): string {
 
 const categoryFaqs: Record<string, { q: string; a: string }[]> = {
   "Spa": [
-    { q: "How to find spa ada / srilankan spa services in Sri Lanka?", a: "Browse Ads SL's Spa category to find verified spa ada and srilankan spa services across all 25 districts. Filter by your location." },
-    { q: "Is it free to post spa ada ads on Ads SL?", a: "Yes! Posting spa ada and srilankan spa classified ads on Ads SL is completely free. Create an account and post your sl spa ada listing in minutes." },
-    { q: "How to verify srilankan spa service providers?", a: "Look for the 'Verified Member' badge on Ads SL. Verified spa ada members have been authenticated by our team for added trust." },
-    { q: "Where can I find srilankan spa near me?", a: "Use the district filter on Ads SL to instantly find srilankan spa and spa ada listings in your area — Colombo, Gampaha, Kandy, Galle, Negombo and more." },
+    { q: "How to find spa ads / Sri Lankan spa services in Sri Lanka?", a: "Browse Ads SL's Spa category to find verified spa ads and Sri Lankan spa services across all 25 districts. Filter by your location." },
+    { q: "Is it free to post spa ads ads on Ads SL?", a: "Yes! Posting spa ads and Sri Lankan spa classified ads on Ads SL is completely free. Create an account and post your spa ads listing in minutes." },
+    { q: "How to verify Sri Lankan spa service providers?", a: "Look for the 'Verified Member' badge on Ads SL. Verified spa ads members have been authenticated by our team for added trust." },
+    { q: "Where can I find Sri Lankan spa near me?", a: "Use the district filter on Ads SL to instantly find Sri Lankan spa and spa ads listings in your area — Colombo, Gampaha, Kandy, Galle, Negombo and more." },
   ],
   "Live Cam": [
     { q: "How do live cam shows work on Ads SL?", a: "Browse live cam ads on Ads SL to find performers. Contact them directly via WhatsApp or phone for details." },
@@ -58,16 +58,16 @@ const categoryFaqs: Record<string, { q: string; a: string }[]> = {
 // Unique SEO titles and descriptions per category
 const categorySeo: Record<string, { title: string; description: string }> = {
   "Spa": {
-    title: "Spa Ada Sri Lanka | Srilankan Spa & SL Spa Ads – ads-sl.com",
-    description: "Find verified spa ada, srilankan spa & sl spa ada services across Sri Lanka. Browse spa ads from Colombo, Kandy, Galle and all 25 districts on Ads SL.",
+    title: "Spa Ads Sri Lanka | Sri Lankan Spa & SL Spa Ads – ads-sl.com",
+    description: "Find verified spa ads, Sri Lankan spa & spa ads services across Sri Lanka. Browse spa ads from Colombo, Kandy, Galle and all 25 districts on Ads SL.",
   },
   "Girls Personal": {
-    title: "Girls Personal Ads Sri Lanka | Srilankan Personal Ads – ads-sl.com",
-    description: "Browse girls personal ads, srilankan ads and ada sl listings from all 25 Sri Lankan districts.",
+    title: "Girls Personal Ads Sri Lanka | Sri Lankan Personal Ads – ads-sl.com",
+    description: "Browse girls personal ads, Sri Lankan ads and SL ads listings from all 25 Sri Lankan districts.",
   },
   "Boys Personal": {
-    title: "Boys Personal Ads Sri Lanka | Srilankan Personal Ads – ads-sl.com",
-    description: "Browse boys personal ads, srilankan ads and ada sl listings from all 25 Sri Lankan districts.",
+    title: "Boys Personal Ads Sri Lanka | Sri Lankan Personal Ads – ads-sl.com",
+    description: "Browse boys personal ads, Sri Lankan ads and SL ads listings from all 25 Sri Lankan districts.",
   },
   "Live Cam": {
     title: "Live Cam Ads Sri Lanka | ads-sl.com",
@@ -94,25 +94,25 @@ const categorySeo: Record<string, { title: string; description: string }> = {
 // SEO content sections per category
 const categorySeoContent: Record<string, { heading: string; paragraphs: string[] }> = {
   "Spa": {
-    heading: "Spa Ada Sri Lanka – Srilankan Spa & SL Spa Services",
+    heading: "Spa Ads Sri Lanka – Sri Lankan Spa & SL Spa Services",
     paragraphs: [
-      "Sri Lanka offers a wide range of spa ada and srilankan spa services across all major cities. From traditional Ayurvedic treatments to modern wellness centers, you'll find the perfect sl spa service on Ads SL.",
-      "Whether you're searching for spa ada in Colombo, srilankan spa in Kandy, or wellness services in Galle, Negombo, Matara or any other district, our platform connects you with verified spa providers.",
-      "Looking for srilankan spa near me? Use the district filter to instantly view sl spa ada listings in your area. Every spa ada listing on Ads SL is moderated for safety and authenticity.",
-      "Post your spa ada service ad for free and reach thousands of customers searching srilankan spa, sl ads and ada sl every day. Join Sri Lanka's largest community of spa providers on Ads SL.",
+      "Sri Lanka offers a wide range of spa ads and Sri Lankan spa services across all major cities. From traditional Ayurvedic treatments to modern wellness centers, you'll find the perfect spa service on Ads SL.",
+      "Whether you're searching for spa ads in Colombo, Sri Lankan spa in Kandy, or wellness services in Galle, Negombo, Matara or any other district, our platform connects you with verified spa providers.",
+      "Looking for Sri Lankan spa near me? Use the district filter to instantly view spa ads listings in your area. Every spa ads listing on Ads SL is moderated for safety and authenticity.",
+      "Post your spa ads service ad for free and reach thousands of customers searching Sri Lankan spa, sl ads and SL ads every day. Join Sri Lanka's largest community of spa providers on Ads SL.",
     ],
   },
   "Girls Personal": {
     heading: "Girls Personal Ads in Sri Lanka",
     paragraphs: [
-      "Find girls personal ads, srilankan ads and ada sl listings from all 25 districts of Sri Lanka. Our platform features verified listings with photos and contact details for genuine connections.",
+      "Find girls personal ads, Sri Lankan ads and SL ads listings from all 25 districts of Sri Lanka. Our platform features verified listings with photos and contact details for genuine connections.",
       "Ads SL is Sri Lanka's most trusted platform for srilankan personal classified ads. All listings are moderated for safety and authenticity.",
     ],
   },
   "Boys Personal": {
     heading: "Boys Personal Ads in Sri Lanka",
     paragraphs: [
-      "Browse boys personal ads, srilankan ads and ada sl listings from across Sri Lanka. Find genuine listings from Colombo, Kandy, Galle, and all other districts.",
+      "Browse boys personal ads, Sri Lankan ads and SL ads listings from across Sri Lanka. Find genuine listings from Colombo, Kandy, Galle, and all other districts.",
       "Post your personal ad for free on Ads SL and connect with people across Sri Lanka. All ads are reviewed by our moderation team.",
     ],
   },
@@ -162,7 +162,9 @@ const CategoryPage = () => {
   const district = districtSlug ? districtFromSlug(districtSlug, districts) : null;
   const [ads, setAds] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
-  const [currentPage, setCurrentPage] = useState(1);
+  const [searchParams] = useSearchParams();
+  const requestedPage = Number(searchParams.get("page") || "1");
+  const currentPage = Number.isInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;
   const ADS_PER_PAGE = 15;
 
   useEffect(() => {
@@ -179,7 +181,6 @@ const CategoryPage = () => {
       setLoading(false);
     };
     fetchAds();
-    setCurrentPage(1);
   }, [category, district]);
 
   if (!category) {
@@ -276,6 +277,7 @@ const CategoryPage = () => {
         title={pageTitle}
         description={pageDesc}
         canonical={canonicalUrl}
+        noIndex={!loading && (ads.length === 0 || Boolean(district && ads.length < 3))}
         schema={itemListJsonLd}
       />
 
@@ -348,17 +350,7 @@ const CategoryPage = () => {
               ))}
             </div>
 
-            {totalPages > 1 && (
-              <div className="flex items-center justify-center gap-2 mt-6">
-                <Button variant="outline" size="sm" onClick={() => setCurrentPage((p) => Math.max(1, p - 1))} disabled={currentPage === 1}>
-                  <ChevronLeft className="w-4 h-4" /> Prev
-                </Button>
-                <span className="text-sm text-muted-foreground">Page {currentPage} of {totalPages}</span>
-                <Button variant="outline" size="sm" onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))} disabled={currentPage === totalPages}>
-                  Next <ChevronRight className="w-4 h-4" />
-                </Button>
-              </div>
-            )}
+            <SeoPagination currentPage={currentPage} totalPages={totalPages} />
           </>
         )}
 

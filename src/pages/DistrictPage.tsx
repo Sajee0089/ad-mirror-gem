@@ -1,4 +1,4 @@
-import { useParams, Link } from "react-router-dom";
+import { useParams, Link, useSearchParams } from "react-router-dom";
 import { useEffect, useState } from "react";
 import { Helmet } from "react-helmet-async";
 import { supabase } from "@/integrations/supabase/client";
@@ -6,8 +6,8 @@ import { publicSupabase } from "@/lib/publicSupabase";
 import Navbar from "@/components/Navbar";
 import AdCard from "@/components/AdCard";
 import type { AdType } from "@/components/AdCard";
-import { Button } from "@/components/ui/button";
-import { ChevronLeft, ChevronRight, MapPin } from "lucide-react";
+import SeoPagination from "@/components/SeoPagination";
+import { ChevronRight, MapPin } from "lucide-react";
 import { districts } from "@/data/districts";
 import { SITE_URL, districtFromSlug, districtToSlug, categorySlugMap, getDistrictUrl } from "@/lib/seo";
 
@@ -38,7 +38,9 @@ const DistrictPage = () => {
   const district = districtFromSlug(districtSlug || "", districts);
   const [ads, setAds] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
-  const [currentPage, setCurrentPage] = useState(1);
+  const [searchParams] = useSearchParams();
+  const requestedPage = Number(searchParams.get("page") || "1");
+  const currentPage = Number.isInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;
   const ADS_PER_PAGE = 15;
 
   useEffect(() => {
@@ -55,7 +57,6 @@ const DistrictPage = () => {
       setLoading(false);
     };
     fetchAds();
-    setCurrentPage(1);
   }, [district]);
 
   if (!district) {
@@ -92,17 +93,10 @@ const DistrictPage = () => {
     slug: ad.slug || undefined,
   }));
 
-  const topSpaDistricts = ["Colombo", "Kandy", "Galle", "Negombo", "Gampaha"];
-  const isTopSpa = topSpaDistricts.includes(district);
-  const metaTitle = isTopSpa
-    ? `Srilankan Ads in ${district} | Spa Ada ${district} & SL Ads – ads-sl.com`
-    : `Srilankan Ads in ${district} | SL Ads & Classifieds – ads-sl.com`;
-  const metaDesc = isTopSpa
-    ? `Browse srilankan ads, spa ada ${district}, srilankan spa and sl ads in ${district}, Sri Lanka. Find verified personal ads, rooms & services on Ads SL.`
-    : `Browse srilankan ads and sl ads in ${district}, Sri Lanka. Find spa services, personal ads, rooms for rent and more on Ads SL (Ada SL).`;
+  const metaTitle = `Free Classified Ads in ${district} | Ads SL`;
+  const metaDesc = `Browse current SL Ads and Lanka Ads in ${district}, Sri Lanka. Find local services, rooms, personal ads and other classified listings.`;
   const canonicalUrl = `${SITE_URL}/district/${districtSlug}`;
-  const baseDistrictDesc = districtDescriptions[district] || `Browse free classified ads in ${district}, Sri Lanka. Find services, rooms, personal ads, and more on Ads SL.`;
-  const districtDesc = `${baseDistrictDesc} Looking for srilankan spa, spa ada or ada sl listings in ${district}? Ads SL is your trusted local source.`;
+  const districtDesc = districtDescriptions[district] || `Browse free classified ads in ${district}, Sri Lanka. Find local services, rooms, personal ads and more on Ads SL.`;
 
   const categories = Object.keys(categorySlugMap);
 
@@ -156,6 +150,7 @@ const DistrictPage = () => {
       <Helmet>
         <title>{metaTitle}</title>
         <meta name="description" content={metaDesc} />
+        <meta name="robots" content={!loading && ads.length === 0 ? "noindex, follow" : "index, follow"} />
         <link rel="canonical" href={canonicalUrl} />
         <meta property="og:title" content={metaTitle} />
         <meta property="og:description" content={metaDesc} />
@@ -213,17 +208,7 @@ const DistrictPage = () => {
               ))}
             </div>
 
-            {totalPages > 1 && (
-              <div className="flex items-center justify-center gap-2 mt-6">
-                <Button variant="outline" size="sm" onClick={() => setCurrentPage((p) => Math.max(1, p - 1))} disabled={currentPage === 1}>
-                  <ChevronLeft className="w-4 h-4" /> Prev
-                </Button>
-                <span className="text-sm text-muted-foreground">Page {currentPage} of {totalPages}</span>
-                <Button variant="outline" size="sm" onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))} disabled={currentPage === totalPages}>
-                  Next <ChevronRight className="w-4 h-4" />
-                </Button>
-              </div>
-            )}
+            <SeoPagination currentPage={currentPage} totalPages={totalPages} />
           </>
         )}
 

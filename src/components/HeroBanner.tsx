@@ -27,7 +27,7 @@ const HeroBanner = () => {
   return (
     <div className="hero-gradient rounded-lg px-8 py-4 text-center mb-4">
       <h1 className="text-2xl md:text-3xl font-bold text-primary-foreground mb-0.5">
-        Lanka Ads by NO.1 Ads Agent
+        Ads SL – Free Classified Ads in Sri Lanka
       </h1>
       <p className="text-lg font-semibold text-primary-foreground/90 mb-0.5">
         The #1 Lanka Add Platform

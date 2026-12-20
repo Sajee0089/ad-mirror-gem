@@ -119,6 +119,10 @@ const AdPage = () => {
   if (!ad) {
     return (
       <div className="min-h-screen bg-background">
+        <Helmet>
+          <title>Ad Not Found | Ads SL</title>
+          <meta name="robots" content="noindex, follow" />
+        </Helmet>
         <Navbar />
         <div className="max-w-4xl mx-auto px-4 py-12 text-center">
           <h1 className="text-2xl font-bold text-foreground mb-4">Ad Not Found</h1>
@@ -176,6 +180,7 @@ const AdPage = () => {
       <Helmet>
         <title>{metaTitle}</title>
         <meta name="description" content={metaDesc} />
+        <meta name="robots" content={ad.description.trim().length < 40 || !ad.image_url ? "noindex, follow" : "index, follow"} />
         <link rel="canonical" href={canonicalUrl} />
         <meta property="og:title" content={metaTitle} />
         <meta property="og:description" content={metaDesc} />
