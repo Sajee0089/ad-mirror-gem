@@ -1,3 +1,4 @@
+import { staticPages } from "@/lib/searchPages";
 import Navbar from "@/components/Navbar";
 import PageSeo from "@/components/PageSeo";
 import { Link } from "react-router-dom";
@@ -16,8 +17,7 @@ const Contact = () => {
   return (
     <div className="min-h-screen bg-background">
       <PageSeo
-        title="Contact Us | Ads SL — Sri Lanka Classified Ads Support"
-        description="Contact Ads SL support team via WhatsApp or email. We're here to help with classified ads, posting issues, and account support across Sri Lanka."
+        {...staticPages["/contact"]}
         canonical={`${SITE_URL}/contact`}
         schema={jsonLd}
       />

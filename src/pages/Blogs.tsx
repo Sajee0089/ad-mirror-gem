@@ -10,7 +10,8 @@ import { useNavigate, Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { publicSupabase } from "@/lib/publicSupabase";
 import { toast } from "sonner";
-import { Helmet } from "react-helmet-async";
+import PageSeo from "@/components/PageSeo";
+import { BLOG_TITLE, BLOG_DESCRIPTION, validSlug } from "@/lib/searchPages";
 import { SITE_URL } from "@/lib/seo";
 
 type BlogPost = {
@@ -49,7 +50,7 @@ const Blogs = () => {
       .from("blog_posts")
       .select("id, title, slug, excerpt, content, author, image_url, created_at")
       .order("created_at", { ascending: false });
-    setBlogs(data || []);
+    setBlogs((data || []).filter((post) => validSlug(post.slug)));
     setLoading(false);
   };
 
@@ -143,14 +144,14 @@ const Blogs = () => {
     "@context": "https://schema.org",
     "@type": "CollectionPage",
     name: "Ads SL Blog",
-    description: "Tips, insights, and stories from Sri Lanka's leading classified ads platform.",
-    url: `${SITE_URL}/blogs`,
+    description: BLOG_DESCRIPTION,
+    url: `${SITE_URL}/blog`,
     mainEntity: {
       "@type": "ItemList",
       itemListElement: blogs.map((blog, i) => ({
         "@type": "ListItem",
         position: i + 1,
-        url: `${SITE_URL}/blog/${blog.slug}`,
+        url: `${SITE_URL}/blog/${encodeURIComponent(blog.slug)}`,
         name: blog.title,
       })),
     },
@@ -158,16 +159,8 @@ const Blogs = () => {
 
   return (
     <div className="min-h-screen bg-background">
-      <Helmet>
-        <title>Blog - Tips & Insights for Classified Ads Sri Lanka | Ads SL</title>
-        <meta name="description" content="Read tips, insights, and stories about classified ads in Sri Lanka. Learn how to post free ads, stay safe online, and find the best deals on Ads SL." />
-        <link rel="canonical" href={`${SITE_URL}/blogs`} />
-        <meta property="og:title" content="Blog - Tips & Insights | Ads SL" />
-        <meta property="og:description" content="Tips, insights, and stories from Sri Lanka's leading classified ads platform." />
-        <meta property="og:url" content={`${SITE_URL}/blogs`} />
-        <meta property="og:type" content="website" />
-        <script type="application/ld+json">{JSON.stringify(blogListJsonLd)}</script>
-      </Helmet>
+      <PageSeo title={BLOG_TITLE} description={BLOG_DESCRIPTION} canonical={SITE_URL + "/blog"}
+        noIndex={!loading && blogs.length === 0} schema={blogListJsonLd} />
 
       <Navbar />
 
@@ -183,7 +176,7 @@ const Blogs = () => {
               </h1>
             </div>
             <p className="text-primary-foreground/80 text-base md:text-lg mb-6">
-              Tips, insights, and stories from Sri Lanka's leading classified ads platform
+              {BLOG_DESCRIPTION}
             </p>
             <div className="flex gap-3 justify-center flex-wrap">
               <Button variant="secondary" size="sm" onClick={() => navigate("/")} className="gap-1">
@@ -215,7 +208,7 @@ const Blogs = () => {
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {blogs.map((blog) => (
-              <Link key={blog.id} to={`/blog/${blog.slug}`} className="relative group">
+              <Link key={blog.id} to={`/blog/${encodeURIComponent(blog.slug)}`} className="relative group">
                 <Card className="cursor-pointer overflow-hidden border-border/60 hover:shadow-lg hover:shadow-primary/10 transition-all duration-300 hover:-translate-y-1 h-full">
                   {blog.image_url && (
                     <div className="aspect-video overflow-hidden">

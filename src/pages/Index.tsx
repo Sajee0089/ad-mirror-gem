@@ -1,3 +1,6 @@
+import { collectionSchemas, listingMeta, MIN_LOCAL_LISTINGS, PAGE_SIZE, pageFrom } from "@/lib/searchPages";
+import { getAdultBaseUrl, MAIN_SITE_URL } from "@/config/categories";
+import NotFound from "./NotFound";
 import Navbar from "@/components/Navbar";
 import HeroBanner from "@/components/HeroBanner";
 import Sidebar from "@/components/Sidebar";
@@ -5,14 +8,14 @@ import AdCard from "@/components/AdCard";
 import type { AdType } from "@/components/AdCard";
 import AdDetailModal from "@/components/AdDetailModal";
 import ClearCacheButton from "@/components/ClearCacheButton";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { useEffect, useLayoutEffect, useMemo, useDeferredValue, useRef, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import SeoPagination from "@/components/SeoPagination";
 import { supabase } from "@/integrations/supabase/client";
 import { publicSupabase } from "@/lib/publicSupabase";
 import { toast } from "sonner";
 import { districts } from "@/data/districts";
-import { getDistrictUrl, getCategoryUrl, categorySlugMap, getAdUrl, SITE_URL } from "@/lib/seo";
+import { getDistrictUrl, getCategoryUrl, getDistrictCategoryUrl, categorySlugMap } from "@/lib/seo";
 import PageSeo from "@/components/PageSeo";
 
 type DbAd = {
@@ -35,7 +38,7 @@ type DbAd = {
 };
 
 const Index = () => {
-  const cachedAds = (() => {
+  const [cachedAds] = useState(() => {
     if (typeof window === "undefined") return null;
     try {
       const raw = sessionStorage.getItem("indexAdsCache");
@@ -54,7 +57,7 @@ const Index = () => {
       sessionStorage.removeItem("indexAdsCache");
     } catch {}
     return null;
-  })();
+  });
   const [dbAds, setDbAds] = useState<DbAd[]>(cachedAds || []);
   const [loading, setLoading] = useState(!cachedAds);
   const [selectedAd, setSelectedAd] = useState<AdType | null>(null);
@@ -64,8 +67,10 @@ const Index = () => {
   const [searchQuery, setSearchQuery] = useState("");
   const [isAdmin, setIsAdmin] = useState(false);
   const [searchParams, setSearchParams] = useSearchParams();
-  const requestedPage = Number(searchParams.get("page") || "1");
-  const currentPage = Number.isInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;
+  const currentPage = pageFrom(searchParams) ?? 1;
+  const [catalogReady, setCatalogReady] = useState(false);
+  const [catalogError, setCatalogError] = useState(false);
+  const deferredQuery = useDeferredValue(searchQuery).trim().toLowerCase();
   const setCurrentPage = (page: number) => {
     const next = new URLSearchParams(searchParams);
     if (page > 1) next.set("page", String(page));
@@ -73,46 +78,40 @@ const Index = () => {
     setSearchParams(next);
   };
   const isInitialPageRender = useRef(true);
-  const ADS_PER_PAGE = 15;
 
   useEffect(() => {
-    // Two-phase fetch: first page fast (lighter payload), then rest in background
+    let cancelled = false;
     const fetchAds = async () => {
-      // Phase 1: First 15 ads, minimal columns for fast render
-      const { data: firstPage, error: firstPageError } = await publicSupabase
-        .from("ads")
-        .select("id, title, description, image_url, additional_image_urls, badge, cashback, category, created_at, approved_at, view_count, favorite_count, contact_phone, location, verified_member, slug")
-        .eq("status", "approved")
-        .order("approved_at", { ascending: false, nullsFirst: false })
-        .limit(15);
-      if (firstPage) {
-        setDbAds(firstPage as any);
-        setLoading(false);
-      } else if (firstPageError) {
-        sessionStorage.removeItem("indexAdsCache");
-        setDbAds([]);
-        setLoading(false);
-      }
-
-      // Phase 2: Fetch remaining ads in background for filters/pagination
-      const { data: rest } = await publicSupabase
-        .from("ads")
-        .select("id, title, description, image_url, additional_image_urls, badge, cashback, category, created_at, approved_at, view_count, favorite_count, contact_phone, location, verified_member, slug")
-        .eq("status", "approved")
-        .order("approved_at", { ascending: false, nullsFirst: false })
-        .range(15, 999);
-      if (rest && rest.length > 0) {
-        setDbAds((prev) => {
-          const base = firstPage ? ([...(firstPage as any)] as DbAd[]) : prev;
-          const ids = new Set(base.map((a) => a.id));
-          const merged = [...base, ...(rest as any).filter((a: DbAd) => !ids.has(a.id))];
-          try { sessionStorage.setItem("indexAdsCache", JSON.stringify({ ads: merged.slice(0, 300), savedAt: Date.now() })); } catch {}
-          return merged;
-        });
-      } else if (firstPage) {
-        try { sessionStorage.setItem("indexAdsCache", JSON.stringify({ ads: firstPage, savedAt: Date.now() })); } catch {}
-      }
+      const all: DbAd[] = [];
+      // Show the first page quickly. Never reset a deep link before the full count is known.
+      let size = PAGE_SIZE;
+      do {
+        const { data, error } = await publicSupabase.from("ads")
+          .select("id, title, description, image_url, additional_image_urls, badge, cashback, category, created_at, approved_at, view_count, favorite_count, contact_phone, location, verified_member, slug")
+          .eq("status", "approved")
+          .order("approved_at", { ascending: false, nullsFirst: false }).order("id")
+          .range(all.length, all.length + size - 1);
+        if (cancelled) return;
+        if (error || !data) {
+          setCatalogError(true);
+          setLoading(false);
+          return;
+        }
+        all.push(...data);
+        if (data.length < size) break;
+        if (size === PAGE_SIZE && !cachedAds) {
+          setDbAds([...all]);
+          setLoading(false);
+        }
+        size = 500;
+      } while (true);
+      const rows = Array.from(new Map(all.map((a) => [a.id, a])).values());
+      setDbAds(rows);
       setLoading(false);
+      setCatalogReady(true);
+      try {
+        sessionStorage.setItem("indexAdsCache", JSON.stringify({ ads: rows.slice(0, 300), savedAt: Date.now() }));
+      } catch { /* Storage may be disabled. */ }
     };
     fetchAds();
 
@@ -131,8 +130,8 @@ const Index = () => {
     const { data: { subscription } } = supabase.auth.onAuthStateChange(() => {
       checkAdmin();
     });
-    return () => subscription.unsubscribe();
-  }, []);
+    return () => { cancelled = true; subscription.unsubscribe(); };
+  }, [cachedAds]);
 
   const fetchAds = async () => {
     const { data } = await publicSupabase
@@ -155,7 +154,7 @@ const Index = () => {
     }
   };
 
-  const dbAdCards: AdType[] = dbAds.map((ad, idx) => ({
+  const dbAdCards: AdType[] = useMemo(() => dbAds.map((ad, idx) => ({
     id: 1000 + idx,
     dbId: ad.id,
     title: ad.title,
@@ -172,27 +171,28 @@ const Index = () => {
     location: ad.location || undefined,
     verified_member: ad.verified_member || false,
     slug: ad.slug || undefined,
-  }));
+  })), [dbAds]);
 
   const allAds = dbAdCards;
-  const filteredAds = allAds.filter((ad) => {
+  const filteredAds = useMemo(() => allAds.filter((ad) => {
     if (selectedCategory && ad.category !== selectedCategory) return false;
     if (selectedDistrict && (ad as any).location !== selectedDistrict) return false;
-    if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase();
+    if (deferredQuery) {
+      const q = deferredQuery;
       if (!ad.title.toLowerCase().includes(q) && !ad.description.toLowerCase().includes(q)) return false;
     }
     return true;
-  });
+  }), [allAds, selectedCategory, selectedDistrict, deferredQuery]);
 
-  const totalPages = Math.ceil(filteredAds.length / ADS_PER_PAGE);
-  const paginatedAds = filteredAds.slice((currentPage - 1) * ADS_PER_PAGE, currentPage * ADS_PER_PAGE);
+  const filtering = Boolean(selectedCategory || selectedDistrict || deferredQuery);
+  const totalPages = Math.ceil(filteredAds.length / PAGE_SIZE);
+  const paginatedAds = filteredAds.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
 
   useEffect(() => {
-    if (!loading && totalPages > 0 && currentPage > totalPages) {
+    if (catalogReady && filtering && totalPages > 0 && currentPage > totalPages) {
       setCurrentPage(totalPages);
     }
-  }, [loading, totalPages, currentPage]);
+  }, [catalogReady, filtering, totalPages, currentPage]);
 
   // Scroll to ad grid area when page changes
   const adGridRef = useRef<HTMLDivElement>(null);
@@ -215,7 +215,7 @@ const Index = () => {
       isInitialFilterRender.current = false;
       return;
     }
-    setCurrentPage(1);
+    if (currentPage !== 1) setCurrentPage(1);
     if (adGridRef.current) {
       const offset = adGridRef.current.getBoundingClientRect().top + window.scrollY - 80;
       window.scrollTo({ top: offset, behavior: "smooth" });
@@ -251,7 +251,6 @@ const Index = () => {
     didRestoreScroll.current = true;
   }, [loading, dbAds.length]);
 
-  const navigate = useNavigate();
 
   const handleAdClick = (ad: AdType) => {
     // If ad has a slug, the AdCard <Link> already navigates — don't push twice.
@@ -260,13 +259,29 @@ const Index = () => {
     setModalOpen(true);
   };
 
+  const { activeDistricts, activeCategories, localGroups } = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const ad of dbAds) {
+      for (const key of [ad.category, ad.location, ad.location + "/" + ad.category]) {
+        if (key) counts.set(key, (counts.get(key) || 0) + 1);
+      }
+    }
+    const activeDistricts = districts.filter((d) => counts.has(d));
+    const activeCategories = Object.keys(categorySlugMap).filter((c) => counts.has(c));
+    const localGroups = activeDistricts.flatMap((d) => activeCategories.flatMap((c) =>
+      (counts.get(d + "/" + c) || 0) >= MIN_LOCAL_LISTINGS ? [{ district: d, category: c }] : []));
+    return { activeDistricts, activeCategories, localGroups };
+  }, [dbAds]);
+
+  if (!pageFrom(searchParams) || (catalogReady && !filtering && currentPage > Math.max(1, totalPages))) {
+    return <NotFound />;
+  }
+  const meta = listingMeta(null, null, currentPage);
+  const schemas = collectionSchemas(meta, paginatedAds, currentPage, null, null, getAdultBaseUrl() || MAIN_SITE_URL);
+
   return (
     <div className="min-h-screen bg-background">
-      <PageSeo
-        title="Ads SL – SL Ads & Free Classified Ads in Sri Lanka"
-        description="Post and browse free SL Ads and Lanka Ads in Sri Lanka. Find spa ads, personal ads, rooms and local listings in Colombo, Kandy and beyond."
-        canonical={`https://www.ads-sl.com/${currentPage > 1 ? `?page=${currentPage}` : ""}`}
-      />
+      <PageSeo {...meta} schemas={schemas} />
 
       <Navbar />
       <div className="max-w-7xl mx-auto px-2 sm:px-4 py-3 sm:py-4">
@@ -319,7 +334,7 @@ const Index = () => {
               {totalPages > 1 && (
                 <p className="text-center text-xs text-muted-foreground pt-2">Page {currentPage} of {totalPages}</p>
               )}
-              {loading ? (
+              {loading || (!catalogReady && !catalogError && currentPage > 1) ? (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4 p-3 sm:p-4">
                   {Array.from({ length: 6 }).map((_, i) => (
                     <div key={i} className="rounded-lg bg-muted animate-pulse h-48" />
@@ -340,107 +355,54 @@ const Index = () => {
               )}
             </div>
 
-            {filteredAds.length === 0 && (
+            {catalogError && <p className="p-4 text-center" role="alert">Could not refresh listings. <button className="underline" onClick={() => window.location.reload()}>Try again</button></p>}
+            {catalogReady && filteredAds.length === 0 && (
               <div className="text-center py-12 text-muted-foreground">
-                No ads found in this category.
+                No ads match your search. Try a different district or category.
               </div>
             )}
 
             <SeoPagination currentPage={currentPage} totalPages={totalPages} />
 
-            {/* Structured SEO footer columns */}
-            <section className="mt-12 border-t border-border pt-8 grid grid-cols-2 md:grid-cols-4 gap-6 text-xs">
+            <footer className="mt-10 border-t border-border pt-6 pb-4 text-muted-foreground text-sm leading-relaxed space-y-5">
               <div>
-                <h3 className="text-sm font-semibold text-foreground mb-3">Categories</h3>
-                <ul className="space-y-1.5 text-muted-foreground">
-                  <li><Link to="/spa-ads" className="hover:text-primary">Spa Ads Sri Lanka</Link></li>
-                  <li><Link to="/girls-personal-ads" className="hover:text-primary">Girls Personal Ads</Link></li>
-                  <li><Link to="/boys-personal-ads" className="hover:text-primary">Boys Personal Ads</Link></li>
-                  <li><Link to="/marriage-proposals" className="hover:text-primary">Marriage Proposals Sri Lanka</Link></li>
-                  <li><Link to="/rooms-ads" className="hover:text-primary">Rooms for Rent Sri Lanka</Link></li>
-                  <li><Link to="/live-cam-ads" className="hover:text-primary">Live Cam Ads</Link></li>
-                  <li><Link to="/toys-accessories-ads" className="hover:text-primary">Adult Toys Sri Lanka</Link></li>
-                </ul>
-              </div>
-              <div>
-                <h3 className="text-sm font-semibold text-foreground mb-3">Top Districts</h3>
-                <ul className="space-y-1.5 text-muted-foreground">
-                  <li><Link to="/district/colombo" className="hover:text-primary">Classified Ads Colombo</Link></li>
-                  <li><Link to="/district/kandy" className="hover:text-primary">Classified Ads Kandy</Link></li>
-                  <li><Link to="/district/galle" className="hover:text-primary">Classified Ads Galle</Link></li>
-                  <li><Link to="/district/gampaha" className="hover:text-primary">Classified Ads Gampaha</Link></li>
-                  <li><Link to="/district/jaffna" className="hover:text-primary">Classified Ads Jaffna</Link></li>
-                  <li><Link to="/district/kurunegala" className="hover:text-primary">Classified Ads Kurunegala</Link></li>
-                  <li><Link to="/district/matara" className="hover:text-primary">Classified Ads Matara</Link></li>
-                </ul>
-              </div>
-              <div>
-                <h3 className="text-sm font-semibold text-foreground mb-3">Quick Links</h3>
-                <ul className="space-y-1.5 text-muted-foreground">
-                  <li><Link to="/post-ad" className="hover:text-primary">Post Free Ad</Link></li>
-                  <li><Link to="/blogs" className="hover:text-primary">Blog</Link></li>
-                  <li><Link to="/about" className="hover:text-primary">About Us</Link></li>
-                  <li><Link to="/contact" className="hover:text-primary">Contact Us</Link></li>
-                  <li><Link to="/privacy" className="hover:text-primary">Privacy Policy</Link></li>
-                  <li><Link to="/terms" className="hover:text-primary">Terms of Service</Link></li>
-                </ul>
-              </div>
-              <div>
-                <h3 className="text-sm font-semibold text-foreground mb-3">About</h3>
-                <p className="text-muted-foreground leading-relaxed">
-                  Ads SL is Sri Lanka's trusted free classified ads platform. Browse SL ads, spa ads, personal ads and more across all 25 districts.
-                </p>
-              </div>
-            </section>
-
-            {/* SEO Content */}
-            <footer className="mt-12 border-t border-border pt-8 pb-4 text-muted-foreground text-xs leading-relaxed space-y-4">
-              <h2 className="text-sm font-semibold text-foreground">SL Ads & Lanka Ads – Free Classifieds Across Sri Lanka</h2>
-              <p>
-                Welcome to <strong>Ads SL</strong>, a free classified advertising platform covering all 25 districts in Sri Lanka.
-                Browse <strong>SL Ads</strong> and <strong>Lanka Ads</strong> for spa services in Colombo, Kandy and Galle, rooms and rentals, personal ads, and marriage proposals.
-              </p>
-              <p>
-                Explore current local listings, contact advertisers directly, or post your own free ad. Every submission is reviewed before publication to help keep the marketplace useful and trustworthy.
-              </p>
-
-              {/* Internal links - Categories */}
-              <div>
-                <h3 className="text-xs font-semibold text-foreground mb-2">Browse by Category</h3>
-                <div className="flex flex-wrap gap-1.5">
-                  {Object.entries(categorySlugMap).map(([cat, slug]) => (
-                    <Link key={cat} to={`/${slug}`} className="px-2 py-1 rounded bg-muted hover:bg-primary/10 hover:text-primary transition-colors">
-                      {cat}
+                <h2 className="font-semibold text-foreground mb-2">Browse Sri Lanka ads by category</h2>
+                <div className="flex flex-wrap gap-2">
+                  {activeCategories.map((c) => (
+                    <Link key={c} to={getCategoryUrl(c)} className="px-3 py-2 rounded bg-muted hover:text-primary">
+                      {c === "Rooms" ? "Rooms for rent" : c === "Marriage Proposals" ? c : c + " ads"}
                     </Link>
                   ))}
                 </div>
               </div>
-
-              {/* Internal links - Districts */}
-              <div>
-                <h3 className="text-xs font-semibold text-foreground mb-2">Browse by District</h3>
-                <div className="flex flex-wrap gap-1.5">
-                  {districts.map((d) => (
-                    <Link key={d} to={getDistrictUrl(d)} className="px-2 py-1 rounded bg-muted hover:bg-primary/10 hover:text-primary transition-colors">
-                      {d}
-                    </Link>
-                  ))}
+              {activeDistricts.length > 0 && (
+                <div>
+                  <h2 className="font-semibold text-foreground mb-2">Districts with current listings</h2>
+                  <div className="flex flex-wrap gap-2">
+                    {activeDistricts.map((d) => (
+                      <Link key={d} to={getDistrictUrl(d)} className="px-3 py-2 rounded bg-muted hover:text-primary">{d}</Link>
+                    ))}
+                    {localGroups.map(({ district, category }) => (
+                      <Link key={district + category} to={getDistrictCategoryUrl(district, category)}
+                        className="px-3 py-2 rounded bg-muted hover:text-primary">{category} in {district}</Link>
+                    ))}
+                  </div>
                 </div>
-              </div>
-
+              )}
               <div>
-                <h3 className="text-xs font-semibold text-foreground mb-2">Popular Searches</h3>
-                <div className="flex flex-wrap gap-1.5">
-                  <Link to="/spa-ads" className="px-2 py-1 rounded bg-muted hover:bg-primary/10 hover:text-primary transition-colors">SL ads</Link>
-                  <Link to="/spa-ads" className="px-2 py-1 rounded bg-muted hover:bg-primary/10 hover:text-primary transition-colors">Sri Lankan spa ads</Link>
-                  <Link to="/" className="px-2 py-1 rounded bg-muted hover:bg-primary/10 hover:text-primary transition-colors">Lanka Ads</Link>
-                  <Link to="/district/colombo" className="px-2 py-1 rounded bg-muted hover:bg-primary/10 hover:text-primary transition-colors">Colombo spa</Link>
-                  <Link to="/district/kandy" className="px-2 py-1 rounded bg-muted hover:bg-primary/10 hover:text-primary transition-colors">Kandy ads</Link>
-                  <Link to="/district/galle" className="px-2 py-1 rounded bg-muted hover:bg-primary/10 hover:text-primary transition-colors">Galle spa</Link>
-                  <Link to="/live-cam-ads" className="px-2 py-1 rounded bg-muted hover:bg-primary/10 hover:text-primary transition-colors">Live cam Sri Lanka</Link>
-                  <Link to="/rooms-ads" className="px-2 py-1 rounded bg-muted hover:bg-primary/10 hover:text-primary transition-colors">Rooms Sri Lanka</Link>
-                </div>
+                <h2 className="font-semibold text-foreground mb-1">How to post a free ad</h2>
+                <p>Choose a category and district, add a clear title and your own photos, then submit your ad for review.
+                  {" "}<Link to="/posting-rules" className="underline">Read the posting rules</Link> or{" "}
+                  <Link to="/post-ad" className="underline">post an ad</Link>.</p>
               </div>
+              <nav aria-label="Help and information" className="flex flex-wrap gap-x-4 gap-y-2">
+                <Link to="/safety-tips">Safety tips</Link>
+                <Link to="/blog">Blog</Link>
+                <Link to="/about">About Ads SL</Link>
+                <Link to="/contact">Contact us</Link>
+                <Link to="/privacy">Privacy policy</Link>
+                <Link to="/terms">Terms</Link>
+              </nav>
 
               <div className="pt-4 border-t border-border flex flex-wrap items-center justify-between gap-2">
                 <span className="text-[11px] text-muted-foreground">

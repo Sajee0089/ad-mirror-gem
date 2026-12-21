@@ -1,15 +1,16 @@
+import { useListings } from "@/hooks/useListings";
+import { collectionSchemas, listingMeta, MIN_LOCAL_LISTINGS, PAGE_SIZE, pageFrom } from "@/lib/searchPages";
+import { categoryFromSlug, districtFromSlug, categorySlugMap, getDistrictUrl, getDistrictCategoryUrl, getCanonicalHostForCategory } from "@/lib/seo";
+import { getAdultBaseUrl, MAIN_SITE_URL } from "@/config/categories";
+import PageSeo from "@/components/PageSeo";
+import NotFound from "./NotFound";
 import { useParams, Link, useSearchParams } from "react-router-dom";
-import { useEffect, useState } from "react";
-import { supabase } from "@/integrations/supabase/client";
-import { publicSupabase } from "@/lib/publicSupabase";
 import Navbar from "@/components/Navbar";
 import AdCard from "@/components/AdCard";
 import type { AdType } from "@/components/AdCard";
 import SeoPagination from "@/components/SeoPagination";
 import { ChevronRight, Tag, MapPin } from "lucide-react";
 import { districts } from "@/data/districts";
-import { SITE_URL, categoryFromSlug, districtFromSlug, districtToSlug, categorySlugMap, getDistrictUrl } from "@/lib/seo";
-import PageSeo from "@/components/PageSeo";
 
 function getTimeAgo(dateStr: string): string {
   const diff = Date.now() - new Date(dateStr).getTime();
@@ -21,182 +22,21 @@ function getTimeAgo(dateStr: string): string {
   return `${Math.floor(hours / 24)}d ago`;
 }
 
-const categoryFaqs: Record<string, { q: string; a: string }[]> = {
-  "Spa": [
-    { q: "How to find spa ads / Sri Lankan spa services in Sri Lanka?", a: "Browse Ads SL's Spa category to find verified spa ads and Sri Lankan spa services across all 25 districts. Filter by your location." },
-    { q: "Is it free to post spa ads ads on Ads SL?", a: "Yes! Posting spa ads and Sri Lankan spa classified ads on Ads SL is completely free. Create an account and post your spa ads listing in minutes." },
-    { q: "How to verify Sri Lankan spa service providers?", a: "Look for the 'Verified Member' badge on Ads SL. Verified spa ads members have been authenticated by our team for added trust." },
-    { q: "Where can I find Sri Lankan spa near me?", a: "Use the district filter on Ads SL to instantly find Sri Lankan spa and spa ads listings in your area — Colombo, Gampaha, Kandy, Galle, Negombo and more." },
-  ],
-  "Live Cam": [
-    { q: "How do live cam shows work on Ads SL?", a: "Browse live cam ads on Ads SL to find performers. Contact them directly via WhatsApp or phone for details." },
-    { q: "Are live cam ads free to post?", a: "Yes, posting all types of classified ads on Ads SL is free." },
-  ],
-  "Girls Personal": [
-    { q: "How to post personal ads in Sri Lanka?", a: "Sign up on Ads SL, go to 'Post Ad', select 'Girls Personal' category, add your details, and submit for review." },
-    { q: "Are personal ads safe on Ads SL?", a: "All ads are reviewed by our moderation team. We recommend meeting in public places and verifying identities." },
-  ],
-  "Boys Personal": [
-    { q: "How to find personal ads for boys in Sri Lanka?", a: "Browse the Boys Personal category on Ads SL. Filter by district to find listings near you." },
-  ],
-  "Rooms": [
-    { q: "How to find rooms for rent in Sri Lanka?", a: "Browse the Rooms category on Ads SL. Filter by district like Colombo, Kandy, or Galle to find rooms near you." },
-    { q: "How to post a room rental ad?", a: "Create a free account on Ads SL, post your room listing with photos, location, and contact details." },
-  ],
-  "Marriage Proposals": [
-    { q: "How to find marriage proposals in Sri Lanka?", a: "Browse the Marriage Proposals category on Ads SL to find genuine proposals from all 25 districts across Sri Lanka." },
-    { q: "Is it safe to browse marriage proposals online?", a: "Ads SL moderates all listings. We recommend verifying identities and meeting in safe, public places." },
-  ],
-  "Toys & Accessories": [
-    { q: "How to buy adult toys in Sri Lanka?", a: "Browse the Toys & Accessories category on Ads SL. Contact sellers directly for discreet purchasing and delivery options." },
-  ],
-  "Shemale Personal": [
-    { q: "How to find shemale personal ads in Sri Lanka?", a: "Browse the Shemale Personal category on Ads SL. Filter by district to find listings near you." },
-  ],
-};
-
-// Unique SEO titles and descriptions per category
-const categorySeo: Record<string, { title: string; description: string }> = {
-  "Spa": {
-    title: "Spa Ads Sri Lanka | Sri Lankan Spa & SL Spa Ads – ads-sl.com",
-    description: "Find verified spa ads, Sri Lankan spa & spa ads services across Sri Lanka. Browse spa ads from Colombo, Kandy, Galle and all 25 districts on Ads SL.",
-  },
-  "Girls Personal": {
-    title: "Girls Personal Ads Sri Lanka | Sri Lankan Personal Ads – ads-sl.com",
-    description: "Browse girls personal ads, Sri Lankan ads and SL ads listings from all 25 Sri Lankan districts.",
-  },
-  "Boys Personal": {
-    title: "Boys Personal Ads Sri Lanka | Sri Lankan Personal Ads – ads-sl.com",
-    description: "Browse boys personal ads, Sri Lankan ads and SL ads listings from all 25 Sri Lankan districts.",
-  },
-  "Live Cam": {
-    title: "Live Cam Ads Sri Lanka | ads-sl.com",
-    description: "Browse live cam ads in Sri Lanka.",
-  },
-  "Shemale Personal": {
-    title: "Shemale Personal Ads Sri Lanka | ads-sl.com",
-    description: "Browse shemale personal ads in Sri Lanka from all districts.",
-  },
-  "Marriage Proposals": {
-    title: "Marriage Proposals Sri Lanka | ads-sl.com",
-    description: "Find genuine marriage proposals in Sri Lanka. Browse listings from all districts.",
-  },
-  "Rooms": {
-    title: "Rooms for Rent Sri Lanka | ads-sl.com",
-    description: "Find rooms for rent across Sri Lanka. Browse listings from Colombo, Kandy, Galle and all districts.",
-  },
-  "Toys & Accessories": {
-    title: "Adult Toys & Accessories Sri Lanka | ads-sl.com",
-    description: "Buy adult toys and accessories in Sri Lanka. Discreet delivery available.",
-  },
-};
-
-// SEO content sections per category
-const categorySeoContent: Record<string, { heading: string; paragraphs: string[] }> = {
-  "Spa": {
-    heading: "Spa Ads Sri Lanka – Sri Lankan Spa & SL Spa Services",
-    paragraphs: [
-      "Sri Lanka offers a wide range of spa ads and Sri Lankan spa services across all major cities. From traditional Ayurvedic treatments to modern wellness centers, you'll find the perfect spa service on Ads SL.",
-      "Whether you're searching for spa ads in Colombo, Sri Lankan spa in Kandy, or wellness services in Galle, Negombo, Matara or any other district, our platform connects you with verified spa providers.",
-      "Looking for Sri Lankan spa near me? Use the district filter to instantly view spa ads listings in your area. Every spa ads listing on Ads SL is moderated for safety and authenticity.",
-      "Post your spa ads service ad for free and reach thousands of customers searching Sri Lankan spa, sl ads and SL ads every day. Join Sri Lanka's largest community of spa providers on Ads SL.",
-    ],
-  },
-  "Girls Personal": {
-    heading: "Girls Personal Ads in Sri Lanka",
-    paragraphs: [
-      "Find girls personal ads, Sri Lankan ads and SL ads listings from all 25 districts of Sri Lanka. Our platform features verified listings with photos and contact details for genuine connections.",
-      "Ads SL is Sri Lanka's most trusted platform for srilankan personal classified ads. All listings are moderated for safety and authenticity.",
-    ],
-  },
-  "Boys Personal": {
-    heading: "Boys Personal Ads in Sri Lanka",
-    paragraphs: [
-      "Browse boys personal ads, Sri Lankan ads and SL ads listings from across Sri Lanka. Find genuine listings from Colombo, Kandy, Galle, and all other districts.",
-      "Post your personal ad for free on Ads SL and connect with people across Sri Lanka. All ads are reviewed by our moderation team.",
-    ],
-  },
-  "Live Cam": {
-    heading: "Live Cam Ads in Sri Lanka",
-    paragraphs: [
-      "Discover live cam performers and services across Sri Lanka. Browse ads with details and contact information on Ads SL.",
-      "Post your live cam ad for free and reach an audience across all 25 districts of Sri Lanka.",
-    ],
-  },
-  "Shemale Personal": {
-    heading: "Shemale Personal Ads in Sri Lanka",
-    paragraphs: [
-      "Browse shemale personal ads from all districts in Sri Lanka. Find verified listings with photos and contact details on Ads SL.",
-      "Post your personal ad for free and connect with people across Sri Lanka's 25 districts.",
-    ],
-  },
-  "Marriage Proposals": {
-    heading: "Marriage Proposals in Sri Lanka",
-    paragraphs: [
-      "Find genuine marriage proposals from all 25 districts of Sri Lanka. Ads SL connects families and individuals looking for meaningful relationships.",
-      "Post your marriage proposal for free on Ads SL. Our moderation team ensures all listings are genuine and respectful.",
-    ],
-  },
-  "Rooms": {
-    heading: "Rooms for Rent in Sri Lanka",
-    paragraphs: [
-      "Find rooms for rent across Sri Lanka including Colombo, Kandy, Galle, Matara, and all 25 districts. Browse listings with photos, prices, and location details.",
-      "Whether you're looking for a furnished room, a shared apartment, or a studio, Ads SL has the widest selection of room rental ads in Sri Lanka.",
-      "List your room for rent for free on Ads SL and reach thousands of potential tenants across the country.",
-    ],
-  },
-  "Toys & Accessories": {
-    heading: "Adult Toys & Accessories in Sri Lanka",
-    paragraphs: [
-      "Browse adult toys and accessories available in Sri Lanka. Find products with discreet delivery options from sellers across the country.",
-      "Post your product listing for free on Ads SL and reach buyers across all 25 districts of Sri Lanka.",
-    ],
-  },
-};
-
-const topDistricts = ["Colombo", "Gampaha", "Kandy", "Galle", "Matara", "Kurunegala", "Jaffna", "Kalutara", "Badulla", "Ratnapura"];
-
 const CategoryPage = () => {
   const { category: catSlug, district: districtSlug } = useParams<{ category: string; district?: string }>();
-  const category = categoryFromSlug[catSlug || ""] || null;
+  const category = catSlug && Object.prototype.hasOwnProperty.call(categoryFromSlug, catSlug) ? categoryFromSlug[catSlug] : null;
   const district = districtSlug ? districtFromSlug(districtSlug, districts) : null;
-  const [ads, setAds] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [searchParams] = useSearchParams();
-  const requestedPage = Number(searchParams.get("page") || "1");
-  const currentPage = Number.isInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;
-  const ADS_PER_PAGE = 15;
-
-  useEffect(() => {
-    const fetchAds = async () => {
-      if (!category) { setLoading(false); return; }
-      setLoading(true);
-      let query = publicSupabase
-        .from("ads")
-        .select("id, title, description, image_url, additional_image_urls, badge, cashback, category, created_at, approved_at, view_count, favorite_count, contact_phone, location, verified_member, slug");
-      query = query.eq("status", "approved").eq("category", category).order("approved_at", { ascending: false });
-      if (district) query = query.eq("location", district);
-      const { data } = await query;
-      if (data) setAds(data);
-      setLoading(false);
-    };
-    fetchAds();
-  }, [category, district]);
-
-  if (!category) {
-    return (
-      <div className="min-h-screen bg-background">
-        <Navbar />
-        <div className="max-w-4xl mx-auto px-4 py-12 text-center">
-          <h1 className="text-2xl font-bold mb-4">Category Not Found</h1>
-          <Link to="/" className="text-primary hover:underline">← Back to Home</Link>
-        </div>
-      </div>
-    );
+  const { ads, loading, error } = useListings(category, district);
+  const [params] = useSearchParams();
+  const currentPage = pageFrom(params);
+  const totalPages = Math.ceil(ads.length / PAGE_SIZE);
+  if (!category || (districtSlug && !district) || !currentPage || (!loading && !error && currentPage > Math.max(1, totalPages))) {
+    return <NotFound />;
   }
-
-  const totalPages = Math.ceil(ads.length / ADS_PER_PAGE);
-  const paginatedAds = ads.slice((currentPage - 1) * ADS_PER_PAGE, currentPage * ADS_PER_PAGE);
+  const paginatedAds = ads.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+  const meta = listingMeta(category, district, currentPage, getCanonicalHostForCategory(category));
+  const schemas = collectionSchemas(meta, paginatedAds, currentPage, district, category, getAdultBaseUrl() || MAIN_SITE_URL);
+  const noIndex = !loading && !error && (ads.length === 0 || Boolean(district && category && ads.length < MIN_LOCAL_LISTINGS));
 
   const adCards: AdType[] = paginatedAds.map((ad, i) => ({
     id: i,
@@ -217,70 +57,11 @@ const CategoryPage = () => {
     slug: ad.slug || undefined,
   }));
 
-  // Use unique SEO titles/descriptions
-  const seo = categorySeo[category];
-  const pageTitle = district
-    ? `${category} Ads in ${district}, Sri Lanka | ads-sl.com`
-    : (seo?.title || `${category} Ads Sri Lanka | ads-sl.com`);
-  const pageDesc = district
-    ? `Browse ${category.toLowerCase()} ads in ${district}, Sri Lanka. Find verified ${category.toLowerCase()} services in ${district}. Post free ads on ads-sl.com.`
-    : (seo?.description || `Browse ${category.toLowerCase()} classified ads across Sri Lanka. Find the best ${category.toLowerCase()} services on ads-sl.com.`);
-  const canonicalUrl = district
-    ? `${SITE_URL}/${districtToSlug(district)}/${catSlug}`
-    : `${SITE_URL}/${catSlug}`;
-
-  const faqs = categoryFaqs[category] || [];
-  const seoContent = categorySeoContent[category];
-
-  // Structured data - ItemList
-  const itemListJsonLd = {
-    "@context": "https://schema.org",
-    "@type": "CollectionPage",
-    name: pageTitle,
-    description: pageDesc,
-    url: canonicalUrl,
-    mainEntity: {
-      "@type": "ItemList",
-      numberOfItems: ads.length,
-      itemListElement: paginatedAds.slice(0, 10).map((ad: any, i: number) => ({
-        "@type": "ListItem",
-        position: i + 1,
-        url: ad.slug ? `${SITE_URL}/ad/${ad.slug}` : canonicalUrl,
-        name: ad.title,
-      })),
-    },
-  };
-
-  const breadcrumbJsonLd = {
-    "@context": "https://schema.org",
-    "@type": "BreadcrumbList",
-    itemListElement: [
-      { "@type": "ListItem", position: 1, name: "Home", item: SITE_URL },
-      ...(district ? [{ "@type": "ListItem", position: 2, name: district, item: `${SITE_URL}/district/${districtToSlug(district)}` }] : []),
-      { "@type": "ListItem", position: district ? 3 : 2, name: category },
-    ],
-  };
-
-  const faqJsonLd = faqs.length > 0 ? {
-    "@context": "https://schema.org",
-    "@type": "FAQPage",
-    mainEntity: faqs.map((f) => ({
-      "@type": "Question",
-      name: f.q,
-      acceptedAnswer: { "@type": "Answer", text: f.a },
-    })),
-  } : null;
+  const activeDistricts = districts.filter((d) => ads.some((ad) => ad.location === d));
 
   return (
     <div className="min-h-screen bg-background">
-      <PageSeo
-        title={pageTitle}
-        description={pageDesc}
-        canonical={canonicalUrl}
-        noIndex={!loading && (ads.length === 0 || Boolean(district && ads.length < 3))}
-        schema={itemListJsonLd}
-      />
-
+      <PageSeo {...meta} noIndex={noIndex} schemas={schemas} />
       <Navbar />
 
       <div className="max-w-5xl mx-auto px-4 py-6">
@@ -300,23 +81,23 @@ const CategoryPage = () => {
         <div className="flex items-center gap-2 mb-2">
           <Tag className="w-6 h-6 text-primary" />
           <h1 className="text-2xl sm:text-3xl font-bold text-foreground">
-            {category} Ads{district ? ` in ${district}` : " - Sri Lanka"}
+            {meta.h1}
           </h1>
         </div>
         <p className="text-muted-foreground mb-6">
-          {ads.length} {category.toLowerCase()} ads available{district ? ` in ${district}` : " across Sri Lanka"}.
-          {!district && ` Browse free ${category.toLowerCase()} classified ads and post your own ad for free.`}
+          {meta.description}
+          {!loading && !error && ads.length > 0 && ` ${ads.length} current listing${ads.length === 1 ? "" : "s"}.`}
         </p>
 
         {/* District links */}
-        {!district && (
+        {!district && activeDistricts.length > 0 && (
           <div className="mb-6">
             <h2 className="text-sm font-semibold text-foreground mb-2 flex items-center gap-1">
               <MapPin className="w-4 h-4" /> Browse {category} by District
             </h2>
             <div className="flex flex-wrap gap-2">
-              {districts.map((d) => (
-                <Link key={d} to={`/${districtToSlug(d)}/${catSlug}`} className="text-xs px-3 py-1.5 rounded-full bg-secondary text-secondary-foreground hover:bg-secondary/80 transition-colors">
+              {activeDistricts.map((d) => (
+                <Link key={d} to={getDistrictCategoryUrl(d, category)} className="text-xs px-3 py-1.5 rounded-full bg-secondary text-secondary-foreground hover:bg-secondary/80 transition-colors">
                   {category} in {d}
                 </Link>
               ))}
@@ -335,7 +116,9 @@ const CategoryPage = () => {
           </div>
         )}
 
-        {loading ? (
+        {error ? (
+          <p role="alert" className="py-6">Listings are temporarily unavailable. <button className="underline" onClick={() => window.location.reload()}>Try again</button></p>
+        ) : loading ? (
           <p className="text-center text-muted-foreground py-12">Loading...</p>
         ) : ads.length === 0 ? (
           <p className="text-center text-muted-foreground py-12">No {category.toLowerCase()} ads found{district ? ` in ${district}` : ""}.</p>
@@ -354,40 +137,15 @@ const CategoryPage = () => {
           </>
         )}
 
-        {/* SEO Content Section */}
-        {seoContent && (
-          <div className="border-t border-border pt-6 mt-8">
-            <h2 className="font-semibold text-lg text-foreground mb-3">{seoContent.heading}</h2>
-            {seoContent.paragraphs.map((p, i) => (
-              <p key={i} className="text-sm text-muted-foreground mb-3 leading-relaxed">{p}</p>
-            ))}
-            <div className="mt-4">
-              <h3 className="text-sm font-semibold text-foreground mb-2">Top Districts for {category}</h3>
-              <div className="flex flex-wrap gap-2">
-                {topDistricts.map((d) => (
-                  <Link key={d} to={`/${districtToSlug(d)}/${catSlug}`} className="text-xs px-3 py-1.5 rounded-full bg-muted text-muted-foreground hover:bg-primary/10 hover:text-primary transition-colors">
-                    {d}
-                  </Link>
-                ))}
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* FAQ Section */}
-        {faqs.length > 0 && (
-          <div className="border-t border-border pt-6 mt-8">
-            <h2 className="font-semibold text-lg text-foreground mb-4">Frequently Asked Questions</h2>
-            <div className="space-y-4">
-              {faqs.map((faq, i) => (
-                <div key={i}>
-                  <h3 className="font-medium text-foreground text-sm">{faq.q}</h3>
-                  <p className="text-sm text-muted-foreground mt-1">{faq.a}</p>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
+        <section className="border-t border-border pt-6 mt-8 space-y-2">
+          <h2 className="font-semibold text-lg">Before you contact an advertiser</h2>
+          <p className="text-sm text-muted-foreground">
+            {category === "Rooms" ? "Ask about the monthly rent, deposit and utility charges. Inspect the room before paying."
+              : category === "Spa" ? "Confirm the location, service duration and total price before your visit. Check that the business name and address match."
+              : "Keep your personal details private and avoid advance payments. If you plan to meet someone, choose a public place."}
+          </p>
+          <Link className="text-primary text-sm underline" to="/safety-tips">Read our safety tips</Link>
+        </section>
 
         {/* Other categories */}
         <div className="border-t border-border pt-6 mt-8">
@@ -396,7 +154,7 @@ const CategoryPage = () => {
             {Object.entries(categorySlugMap)
               .filter(([cat]) => cat !== category)
               .map(([cat, slug]) => (
-                <Link key={cat} to={district ? `/${districtToSlug(district)}/${slug}` : `/${slug}`} className="text-xs px-3 py-1.5 rounded-full bg-muted text-muted-foreground hover:bg-primary/10 hover:text-primary transition-colors">
+                <Link key={cat} to={`/${slug}`} className="text-xs px-3 py-1.5 rounded-full bg-muted text-muted-foreground hover:bg-primary/10 hover:text-primary transition-colors">
                   {cat}
                 </Link>
               ))}
@@ -404,7 +162,7 @@ const CategoryPage = () => {
         </div>
 
         <footer className="mt-8 border-t border-border pt-6 pb-4 text-muted-foreground text-xs space-y-2">
-          <p>Find the best {category.toLowerCase()} ads{district ? ` in ${district}` : " across Sri Lanka"} on Ads SL. Post free classified ads and connect with buyers and sellers across all 25 districts of Sri Lanka.</p>
+          <p><Link to="/posting-rules" className="underline">Check the posting rules</Link> before submitting a free listing.</p>
           <div className="flex flex-wrap gap-2 mt-2">
             <Link to="/about" className="hover:text-primary">About Us</Link>
             <span>·</span>
@@ -412,7 +170,7 @@ const CategoryPage = () => {
             <span>·</span>
             <Link to="/terms" className="hover:text-primary">Terms</Link>
             <span>·</span>
-            <Link to="/blogs" className="hover:text-primary">Blog</Link>
+            <Link to="/blog" className="hover:text-primary">Blog</Link>
           </div>
         </footer>
       </div>

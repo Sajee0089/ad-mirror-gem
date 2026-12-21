@@ -1,0 +1,133 @@
+import { describe, expect, it, vi, afterEach } from "vitest";
+import { renderRoute } from "../../api/render";
+import { buildSitemapXml, sitemapParts, serializeSitemap } from "../../api/sitemap";
+import { API_CATEGORIES, API_DISTRICTS, MAIN_SITE_URL, districtToSlug } from "../../api/_seoShared";
+import { readFileSync } from "node:fs";
+
+const shell = readFileSync("index.html", "utf8");
+const ad = {
+  slug: "room-in-colombo", title: "Room near the station", category: "Rooms",
+  location: "Colombo", status: "approved", contact_phone: "test-100",
+  description: "A furnished room near the station with a separate entrance.",
+  image_url: "https://example.com/room.jpg",
+};
+const article = { slug: "posting-guide", title: "How to post", excerpt: "Posting tips", content: "Select a district." };
+const sample = { ads: [ad], blogs: [article] };
+const read = (html: string) => new DOMParser().parseFromString(html, "text/html");
+afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
+
+describe("public search pages", () => {
+  it("resolves ad and blog details before district/category pairs", async () => {
+    for (const [path, title] of [["/ad/room-in-colombo", ad.title], ["/blog/posting-guide", article.title]]) {
+      const result = await renderRoute(path, shell, sample);
+      const doc = read(result.html);
+      expect(result.status).toBe(200);
+      expect(doc.querySelector("h1")?.textContent).toBe(title);
+      expect(doc.querySelector('link[rel="canonical"]')?.getAttribute("href")).toBe(MAIN_SITE_URL + path);
+      expect(result.html).not.toContain('"Product"');
+      expect(result.html).not.toContain("Contact seller");
+    }
+  });
+
+  it("has one canonical and matching social metadata on each public path", async () => {
+    const paths = ["/", "/about", "/blog", "/contact", "/privacy", "/terms", "/safety-tips", "/posting-rules",
+      ...API_CATEGORIES.map((c) => "/" + c.slug), ...API_DISTRICTS.map((d) => "/district/" + districtToSlug(d))];
+    const titles = new Set<string>();
+    for (const path of paths) {
+      const result = await renderRoute(path, shell, sample);
+      const doc = read(result.html);
+      expect(result.status, path).toBe(200);
+      expect(doc.querySelectorAll("h1")).toHaveLength(1);
+      expect(doc.querySelectorAll("title")).toHaveLength(1);
+      expect(doc.querySelectorAll("[hreflang]")).toHaveLength(0);
+      expect(doc.querySelectorAll('link[rel="canonical"]')).toHaveLength(1);
+      expect(doc.querySelector('link[rel="canonical"]')?.getAttribute("href")).toBe(MAIN_SITE_URL + path);
+      for (const key of ["description", "robots", "twitter:title", "twitter:description", "twitter:image"]) {
+        expect(doc.querySelectorAll('meta[name="' + key + '"]')).toHaveLength(1);
+      }
+      for (const key of ["title", "url", "type", "description", "image", "site_name"]) {
+        expect(doc.querySelectorAll('meta[property="og:' + key + '"]')).toHaveLength(1);
+      }
+      expect(doc.querySelector('meta[property="og:title"]')?.getAttribute("content")).toBe(doc.title);
+      expect(doc.querySelector('meta[property="og:url"]')?.getAttribute("content")).toBe(MAIN_SITE_URL + path);
+      titles.add(doc.title);
+    }
+    expect(titles.size).toBe(paths.length);
+  });
+
+  it("links to real listings and locations, excluding empty combinations", async () => {
+    const doc = read((await renderRoute("/", shell, sample)).html);
+    expect(doc.querySelector('a[href="/ad/room-in-colombo"]')).toBeTruthy();
+    expect(doc.querySelector('a[href="/district/colombo"]')).toBeTruthy();
+    expect(doc.querySelector('a[href="/district/kandy"]')).toBeFalsy();
+    for (const path of ["/district/kandy", "/spa-ads", "/colombo/rooms-ads"]) {
+      expect((await renderRoute(path, shell, sample)).noIndex).toBe(true);
+    }
+  });
+
+  it("does not turn missing routes, unknown places or broken pagination into a 200", async () => {
+    for (const path of ["/ad/missing", "/missing/spa-ads", "/blog/missing", "/district/online",
+      "/ad/%E0%A4%A", "/blog/a%2Fb", "/rooms-ads?page=0", "/?page=2", "/?page=1&page=2"]) {
+      expect(await renderRoute(path, shell, sample)).toMatchObject({status: 404, noIndex: true});
+    }
+  });
+
+  it("distinguishes a removed ad from an outage", async () => {
+    vi.stubEnv("SUPABASE_URL", "https://example.supabase.co");
+    vi.stubEnv("SUPABASE_ANON_KEY", "test");
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => ({
+      ok: true, json: async () => url.includes("select=status&") ? [{ status: "expired" }] : [],
+    })));
+    expect((await renderRoute("/ad/expired", shell)).status).toBe(410);
+    vi.stubGlobal("fetch", vi.fn(async () => ({ok: false, status: 503})));
+    await expect(renderRoute("/ad/room-in-colombo", shell)).rejects.toThrow("unavailable");
+    expect((await buildSitemapXml("index")).status).toBe(503);
+    expect((await renderRoute("/contact", shell)).status).toBe(200);
+  });
+
+  it("keeps page 2 self-canonical with a clean link back to page 1", async () => {
+    const ads = Array.from({length: 17}, (_, n) => ({ ...ad, slug: "item-" + n, title: "Room " + n }));
+    for (const path of ["/", "/rooms-ads", "/district/colombo", "/colombo/rooms-ads"]) {
+      const result = await renderRoute(path + "?page=2", shell, { ads, blogs: [] });
+      const doc = read(result.html);
+      expect(result.noIndex).toBe(false);
+      expect(doc.querySelector('[rel="prev"]')?.getAttribute("href")).toBe(path);
+      expect(doc.querySelector('[rel="canonical"]')?.getAttribute("href")).toBe(MAIN_SITE_URL + path + "?page=2");
+      expect(doc.querySelector('a[href="/ad/item-15"]')).toBeTruthy();
+      expect(doc.querySelector('a[href="/ad/item-0"]')).toBeFalsy();
+    }
+  });
+
+  it("escapes plain text consistently and never renders non-public ads", async () => {
+    const title = 'A $& title <tag> "with quotes"';
+    const ads = [{ ...ad, title }, { ...ad, title: "Pending test", slug: "pending", status: "pending" }];
+    const doc = read((await renderRoute("/ad/room-in-colombo", shell, { ads, blogs: [] })).html);
+    expect(doc.querySelector("h1")?.textContent).toBe(title);
+    expect(doc.querySelector("tag")).toBeNull();
+    expect(doc.body.textContent).not.toContain("Pending test");
+    for (const s of doc.querySelectorAll('script[type="application/ld+json"]')) {
+      expect(() => JSON.parse(s.textContent || "")).not.toThrow();
+    }
+  });
+
+  it("includes only canonical ad links, useful combinations and populated sitemap sections", async () => {
+    const ads = [ad, { ...ad, slug: "duplicate" }, { ...ad, title: "Small", slug: "short", description: "short" }];
+    const parts = sitemapParts(ads, [article]);
+    const map = serializeSitemap("index", parts).xml;
+    expect(map).not.toContain("/adult.xml");
+    expect(map).toContain("/blog.xml");
+    const xml = serializeSitemap("ads-1", parts).xml;
+    expect(xml).toContain("/ad/room-in-colombo");
+    expect(xml).not.toContain("/ad/duplicate");
+    expect(xml).not.toContain("/ad/short");
+    expect(serializeSitemap("categories", parts).xml).not.toContain("colombo/rooms-ads");
+    for (const urls of parts.values()) {
+      for (const tag of urls) {
+        const url = tag.match(/<loc>([^<]+)<\/loc>/)?.[1];
+        expect(url).toBeTruthy();
+        const result = await renderRoute(new URL(url!).pathname, shell, { ads, blogs: [article] });
+        expect(result, url).toMatchObject({status: 200, noIndex: false});
+      }
+    }
+  });
+});

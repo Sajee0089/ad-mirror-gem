@@ -1,5 +1,6 @@
+import { staticPages } from "@/lib/searchPages";
 import Navbar from "@/components/Navbar";
-import { Helmet } from "react-helmet-async";
+import PageSeo from "@/components/PageSeo";
 import { Link } from "react-router-dom";
 import { SITE_URL, categorySlugMap } from "@/lib/seo";
 import { districts } from "@/data/districts";
@@ -15,20 +16,15 @@ const About = () => {
       "@type": "Organization",
       name: "Ads SL",
       url: SITE_URL,
-      logo: `${SITE_URL}/logo.png`,
-      description: "Sri Lanka's leading free classified ads platform connecting buyers and sellers across all 25 districts.",
+      logo: `${SITE_URL}/logo.jpg`,
+      description: "A free classified ads platform in Sri Lanka connecting buyers and sellers across all 25 districts.",
       areaServed: { "@type": "Country", name: "Sri Lanka" },
     },
   };
 
   return (
     <div className="min-h-screen bg-background">
-      <Helmet>
-        <title>About Ads SL - Sri Lanka's Free Classified Ads Platform</title>
-        <meta name="description" content="Learn about Ads SL, Sri Lanka's leading free classified ads platform. We connect buyers and sellers across all 25 districts with safe, easy-to-use ad listings." />
-        <link rel="canonical" href={`${SITE_URL}/about`} />
-        <script type="application/ld+json">{JSON.stringify(jsonLd)}</script>
-      </Helmet>
+      <PageSeo {...staticPages["/about"]} canonical={SITE_URL + "/about"} schema={jsonLd} />
 
       <Navbar />
 
@@ -37,7 +33,7 @@ const About = () => {
 
         <div className="prose prose-sm max-w-none text-muted-foreground space-y-4">
           <p>
-            Ads SL is Sri Lanka's leading free classified ads platform, designed to connect buyers, sellers, and service providers across all 25 districts of the island. Whether you're looking for spa services in Colombo, personal ads in Kandy, or rooms in Galle, Ads SL makes it easy to post and find classified ads completely free of charge.
+            Ads SL is a free classified ads platform in Sri Lanka, designed to connect buyers, sellers, and service providers across all 25 districts of the island. Whether you're looking for spa services in Colombo, personal ads in Kandy, or rooms in Galle, Ads SL makes it easy to post and find classified ads completely free of charge.
           </p>
 
           <h2 className="text-xl font-semibold text-foreground mt-6">Our Mission</h2>
@@ -90,7 +86,7 @@ const About = () => {
           <span>·</span>
           <Link to="/terms" className="hover:text-primary">Terms of Service</Link>
           <span>·</span>
-          <Link to="/blogs" className="hover:text-primary">Blog</Link>
+          <Link to="/blog" className="hover:text-primary">Blog</Link>
         </footer>
       </div>
     </div>

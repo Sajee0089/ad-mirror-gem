@@ -1,3 +1,4 @@
+import { staticPages } from "@/lib/searchPages";
 import Navbar from "@/components/Navbar";
 import PageSeo from "@/components/PageSeo";
 import { Link } from "react-router-dom";
@@ -6,8 +7,7 @@ import { SITE_URL } from "@/lib/seo";
 const Privacy = () => (
   <div className="min-h-screen bg-background">
     <PageSeo
-      title="Privacy Policy - Ads SL"
-      description="Read the Ads SL privacy policy. Learn how we collect, use, and protect your personal information on Sri Lanka's leading classified ads platform."
+      {...staticPages["/privacy"]}
       canonical={`${SITE_URL}/privacy`}
     />
 

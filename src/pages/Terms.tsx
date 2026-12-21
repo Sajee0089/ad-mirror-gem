@@ -1,3 +1,4 @@
+import { staticPages } from "@/lib/searchPages";
 import Navbar from "@/components/Navbar";
 import PageSeo from "@/components/PageSeo";
 import { Link } from "react-router-dom";
@@ -6,8 +7,7 @@ import { SITE_URL } from "@/lib/seo";
 const Terms = () => (
   <div className="min-h-screen bg-background">
     <PageSeo
-      title="Terms of Service - Ads SL"
-      description="Read the Ads SL terms of service. Understand the rules and guidelines for using Sri Lanka's leading free classified ads platform."
+      {...staticPages["/terms"]}
       canonical={`${SITE_URL}/terms`}
     />
 
