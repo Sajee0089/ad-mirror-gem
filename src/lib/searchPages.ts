@@ -89,7 +89,7 @@ export function listingMeta(category: string | null, district: string | null, pa
     : district ? "/district/" + districtSlug(district) : "/";
   const suffix = page > 1 ? " – Page " + page : "";
   const canonical = base + pagePath(path, page);
-  let description = "Browse free Sri Lanka ads by district. Compare spa services, rooms for rent and personal ads, contact advertisers directly or post a free ad on Ads SL.";
+  let description = "Browse Sri Lanka ads by district and category. Compare local listings, contact advertisers directly or post a free classified ad on Ads SL.";
   if (group) {
     description = category === "Spa"
       ? `Browse spa ads in ${place}. Compare locations and advertised services, then confirm prices and opening hours directly with the provider.`

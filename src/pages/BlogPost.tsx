@@ -24,18 +24,25 @@ const BlogPost = () => {
   const { slug } = useParams<{ slug: string }>();
   const [post, setPost] = useState<BlogPostType | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
+    setLoadFailed(false);
     setLoading(true);
     const fetchPost = async () => {
       if (!slug) return;
-      const { data } = await publicSupabase
+      const { data, error } = await publicSupabase
         .from("blog_posts")
         .select("*")
         .eq("slug", slug)
         .maybeSingle();
       if (cancelled) return;
+      if (error) {
+        setLoadFailed(true);
+        setLoading(false);
+        return;
+      }
       setPost(data);
       setLoading(false);
     };
@@ -50,6 +57,18 @@ const BlogPost = () => {
         <div className="flex items-center justify-center py-20">
           <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary" />
         </div>
+      </div>
+    );
+  }
+
+  if (loadFailed) {
+    return (
+      <div className="min-h-screen bg-background">
+        <Navbar />
+        <p className="py-12 text-center" role="alert">
+          Could not load this post.{" "}
+          <button className="underline" onClick={() => window.location.reload()}>Try again</button>
+        </p>
       </div>
     );
   }

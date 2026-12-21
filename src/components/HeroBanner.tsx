@@ -58,7 +58,7 @@ const HeroBanner = () => {
           onClick={() => setVerifyOpen(true)}
         >
           <ShieldCheck className="w-4 h-4 mr-1" />
-          Become A Verify...
+          Get verified
         </Button>
         <Button
           size="sm"

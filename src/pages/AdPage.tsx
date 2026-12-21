@@ -51,6 +51,7 @@ const AdPage = () => {
   const { slug } = useParams<{ slug: string }>();
   const [ad, setAd] = useState<DbAd | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [selectedImageIndex, setSelectedImageIndex] = useState(0);
   const [isFavorited, setIsFavorited] = useState(false);
   const [favCount, setFavCount] = useState(0);
@@ -58,12 +59,13 @@ const AdPage = () => {
 
   useEffect(() => {
     let cancelled = false;
+    setLoadFailed(false);
     setAd(null);
     setSelectedImageIndex(0);
     setIsFavorited(false);
     const fetchAd = async () => {
       setLoading(true);
-      const { data } = await (publicSupabase as any)
+      const { data, error } = await publicSupabase
         .from("ads")
         .select("id, title, description, image_url, additional_image_urls, badge, cashback, category, created_at, approved_at, view_count, favorite_count, contact_phone, location, verified_member, slug")
         .eq("slug", slug)
@@ -71,6 +73,11 @@ const AdPage = () => {
         .maybeSingle();
 
       if (cancelled) return;
+      if (error) {
+        setLoadFailed(true);
+        setLoading(false);
+        return;
+      }
       if (data) {
         setAd(data as DbAd);
         setFavCount(data.favorite_count || 0);
@@ -121,6 +128,18 @@ const AdPage = () => {
       <div className="min-h-screen bg-background">
         <Navbar />
         <div className="max-w-4xl mx-auto px-4 py-12 text-center text-muted-foreground">Loading...</div>
+      </div>
+    );
+  }
+
+  if (loadFailed) {
+    return (
+      <div className="min-h-screen bg-background">
+        <Navbar />
+        <p className="py-12 text-center" role="alert">
+          Could not load this listing.{" "}
+          <button className="underline" onClick={() => window.location.reload()}>Try again</button>
+        </p>
       </div>
     );
   }

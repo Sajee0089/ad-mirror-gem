@@ -197,7 +197,7 @@ const Index = () => {
   // Scroll to ad grid area when page changes
   const adGridRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    sessionStorage.setItem("indexCurrentPage", String(currentPage));
+    try { sessionStorage.setItem("indexCurrentPage", String(currentPage)); } catch { /* Storage may be disabled. */ }
     if (isInitialPageRender.current) {
       isInitialPageRender.current = false;
       return;
@@ -225,7 +225,7 @@ const Index = () => {
   // Save scroll position before leaving and restore on return
   useEffect(() => {
     const handleSave = () => {
-      sessionStorage.setItem("indexScrollY", String(window.scrollY));
+      try { sessionStorage.setItem("indexScrollY", String(window.scrollY)); } catch { /* Storage may be disabled. */ }
     };
     window.addEventListener("pagehide", handleSave);
     window.addEventListener("beforeunload", handleSave);
@@ -241,7 +241,8 @@ const Index = () => {
   useLayoutEffect(() => {
     if (didRestoreScroll.current) return;
     if (loading || dbAds.length === 0) return;
-    const saved = sessionStorage.getItem("indexScrollY");
+    let saved: string | null;
+    try { saved = sessionStorage.getItem("indexScrollY"); } catch { return; }
     if (saved) {
       const y = parseInt(saved, 10);
       if (!isNaN(y) && y > 0) {

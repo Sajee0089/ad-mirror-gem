@@ -29,6 +29,7 @@ const Blogs = () => {
   const navigate = useNavigate();
   const [blogs, setBlogs] = useState<BlogPost[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [newTitle, setNewTitle] = useState("");
   const [newExcerpt, setNewExcerpt] = useState("");
@@ -46,11 +47,12 @@ const Blogs = () => {
   }, []);
 
   const fetchBlogs = async () => {
-    const { data } = await publicSupabase
+    const { data, error } = await publicSupabase
       .from("blog_posts")
       .select("id, title, slug, excerpt, content, author, image_url, created_at")
       .order("created_at", { ascending: false });
-    setBlogs((data || []).filter((post) => validSlug(post.slug)));
+    setLoadFailed(Boolean(error));
+    if (!error) setBlogs((data || []).filter((post) => validSlug(post.slug)));
     setLoading(false);
   };
 
@@ -160,7 +162,7 @@ const Blogs = () => {
   return (
     <div className="min-h-screen bg-background">
       <PageSeo title={BLOG_TITLE} description={BLOG_DESCRIPTION} canonical={SITE_URL + "/blog"}
-        noIndex={!loading && blogs.length === 0} schema={blogListJsonLd} />
+        noIndex={!loading && !loadFailed && blogs.length === 0} schema={blogListJsonLd} />
 
       <Navbar />
 
@@ -203,6 +205,8 @@ const Blogs = () => {
           <div className="flex justify-center py-12">
             <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary" />
           </div>
+        ) : loadFailed ? (
+          <p className="py-6 text-center" role="alert">Could not load the latest posts. <button className="underline" onClick={fetchBlogs}>Try again</button></p>
         ) : blogs.length === 0 ? (
           <p className="text-center text-muted-foreground py-12">No blog posts yet.</p>
         ) : (
