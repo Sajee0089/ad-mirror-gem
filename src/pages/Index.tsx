@@ -1,3 +1,4 @@
+import { watchPublications } from "@/lib/watchPublications";
 import { collectionSchemas, listingMeta, MIN_LOCAL_LISTINGS, PAGE_SIZE, pageFrom } from "@/lib/searchPages";
 import { getAdultBaseUrl, MAIN_SITE_URL } from "@/config/categories";
 import NotFound from "./NotFound";
@@ -81,6 +82,7 @@ const Index = () => {
 
   useEffect(() => {
     let cancelled = false;
+    let newest: string | null | undefined;
     const fetchAds = async () => {
       const all: DbAd[] = [];
       // Show the first page quickly. Never reset a deep link before the full count is known.
@@ -93,19 +95,21 @@ const Index = () => {
           .range(all.length, all.length + size - 1);
         if (cancelled) return;
         if (error || !data) {
+          if (newest !== undefined) return;
           setCatalogError(true);
           setLoading(false);
           return;
         }
         all.push(...data);
         if (data.length < size) break;
-        if (size === PAGE_SIZE && !cachedAds) {
+        if (size === PAGE_SIZE && !cachedAds && newest === undefined) {
           setDbAds([...all]);
           setLoading(false);
         }
         size = 500;
       } while (true);
       const rows = Array.from(new Map(all.map((a) => [a.id, a])).values());
+      newest = rows[0]?.id ?? null;
       setDbAds(rows);
       setLoading(false);
       setCatalogReady(true);
@@ -114,6 +118,7 @@ const Index = () => {
       } catch { /* Storage may be disabled. */ }
     };
     fetchAds();
+    const unwatch = watchPublications(() => newest, fetchAds);
 
     const checkAdmin = async () => {
       const { data: { session } } = await supabase.auth.getSession();
@@ -130,7 +135,7 @@ const Index = () => {
     const { data: { subscription } } = supabase.auth.onAuthStateChange(() => {
       checkAdmin();
     });
-    return () => { cancelled = true; subscription.unsubscribe(); };
+    return () => { cancelled = true; unwatch(); subscription.unsubscribe(); };
   }, [cachedAds]);
 
   const fetchAds = async () => {

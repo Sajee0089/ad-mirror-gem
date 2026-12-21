@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -7,11 +7,16 @@ import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "sonner";
 import { ArrowLeft, CheckCircle, XCircle, Clock, Trash2, Users, Send, ImagePlus, ShieldBan, ShieldCheck } from "lucide-react";
 import MultiImageUpload from "@/components/MultiImageUpload";
+
+import { scheduleDisplay, scheduleInput, scheduleInstant } from "@/lib/adSchedule";
+import { useScheduleRefresh } from "@/hooks/useScheduleRefresh";
+
+const ADMIN_COLUMNS = "id, title, description, category, image_url, status, badge, created_at, user_id, scheduled_at, cashback, verified_member, updated_at";
 
 type Ad = {
   id: string;
@@ -23,6 +28,10 @@ type Ad = {
   badge: string | null;
   created_at: string;
   user_id: string;
+  scheduled_at: string | null;
+  updated_at: string;
+  cashback: boolean;
+  verified_member: boolean;
 };
 
 type Member = {
@@ -92,12 +101,23 @@ const AdminAds = () => {
     setLoading(false);
   };
 
+  const readVersion = useRef(0);
   const fetchAds = async () => {
-    const { data } = await supabase
+    const version = ++readVersion.current;
+    const { data, error } = await supabase
       .from("ads")
-      .select("id, title, description, category, image_url, status, badge, created_at, user_id, scheduled_at")
+      .select(ADMIN_COLUMNS)
       .order("created_at", { ascending: false });
-    if (data) setAds(data as any);
+    if (version !== readVersion.current) return;
+    if (error) toast.error("Could not refresh ads");
+    else setAds(data || []);
+  };
+
+  useScheduleRefresh(ads, fetchAds);
+
+  const replaceAd = (row: Ad) => {
+    readVersion.current++;
+    setAds((prev) => prev.map((ad) => ad.id === row.id ? row : ad));
   };
 
   const fetchBlocked = async () => {
@@ -129,66 +149,75 @@ const AdminAds = () => {
   };
 
   // Approval dialog state
-  const [approveId, setApproveId] = useState<string | null>(null);
+  const [review, setReview] = useState<Ad | null>(null);
+  const [saving, setSaving] = useState(false);
+  const saveLock = useRef(false);
   const [approveBadge, setApproveBadge] = useState<string>("nra");
   const [approveCashback, setApproveCashback] = useState(false);
   const [scheduleAt, setScheduleAt] = useState<string>("");
 
-  const handleApprove = async () => {
-    if (!approveId) return;
-    const now = new Date().toISOString();
-    const { error } = await supabase.from("ads").update({
-      status: "approved",
-      rejection_reason: null,
-      badge: approveBadge,
-      cashback: approveCashback,
-      approved_at: now,
-      created_at: now,
-      scheduled_at: null,
-    } as any).eq("id", approveId);
-    if (error) toast.error(error.message);
-    else {
-      setAds((prev) => prev.map((a) => a.id === approveId ? { ...a, status: "approved", badge: approveBadge } : a));
-      toast.success("Ad approved");
-    }
-    setApproveId(null);
-    setApproveBadge("nra");
-    setApproveCashback(false);
-    setScheduleAt("");
+  const openApproval = (ad: Ad) => {
+    setReview(ad);
+    setApproveBadge(ad.badge || "nra");
+    setApproveCashback(ad.cashback);
+    setScheduleAt(ad.status === "scheduled" ? scheduleInput(ad.scheduled_at) : "");
   };
 
-  const handleSchedule = async () => {
-    if (!approveId) return;
-    if (!scheduleAt) { toast.error("Pick a date and time"); return; }
-    const when = new Date(scheduleAt);
-    if (isNaN(when.getTime()) || when.getTime() <= Date.now()) {
+  const savePublication = async () => {
+    if (!review || saveLock.current) return;
+    const when = scheduleAt ? scheduleInstant(scheduleAt) : null;
+    if (scheduleAt && (!when || Date.parse(when) <= Date.now())) {
       toast.error("Schedule time must be in the future");
       return;
     }
-    const { error } = await supabase.from("ads").update({
-      status: "scheduled",
-      rejection_reason: null,
-      badge: approveBadge,
-      cashback: approveCashback,
-      scheduled_at: when.toISOString(),
-    } as any).eq("id", approveId);
-    if (error) toast.error(error.message);
-    else {
-      setAds((prev) => prev.map((a) => a.id === approveId ? { ...a, status: "scheduled", badge: approveBadge } : a));
-      toast.success(`Scheduled for ${when.toLocaleString()}`);
+    const now = new Date().toISOString();
+    saveLock.current = true;
+    setSaving(true);
+    try {
+      const { data, error } = await supabase.from("ads").update({
+        rejection_reason: null, badge: approveBadge, cashback: approveCashback,
+        ...(when
+          ? { status: "scheduled", scheduled_at: when, approved_at: null }
+          : { status: "approved", scheduled_at: null, approved_at: now, created_at: now }),
+      })
+        .eq("id", review.id).eq("status", review.status).eq("updated_at", review.updated_at)
+        .select(ADMIN_COLUMNS).maybeSingle();
+
+      if (error) {
+        toast.error(error.message);
+        return;
+      }
+      // A concurrent edit, publication or deletion must never undo a newer decision.
+      if (!data) {
+        toast.error("This ad changed or is no longer available. Please review it again.");
+        setReview(null);
+        await fetchAds();
+        return;
+      }
+      replaceAd(data);
+      toast.success(data.status === "scheduled" && data.scheduled_at
+        ? "Scheduled for " + scheduleDisplay(data.scheduled_at)
+        : "Ad approved");
+      setReview(null);
+    } catch {
+      toast.error("Could not confirm the change. Check the ad and try again.");
+    } finally {
+      saveLock.current = false;
+      setSaving(false);
     }
-    setApproveId(null);
-    setApproveBadge("nra");
-    setApproveCashback(false);
-    setScheduleAt("");
   };
 
   const handleReject = async () => {
     if (!rejectId) return;
-    const { error } = await supabase.from("ads").update({ status: "rejected", rejection_reason: rejectReason.trim() || null }).eq("id", rejectId);
+    const { data, error } = await supabase.from("ads")
+      .update({ status: "rejected", scheduled_at: null, rejection_reason: rejectReason.trim() || null })
+      .eq("id", rejectId).eq("status", "pending").select(ADMIN_COLUMNS).maybeSingle();
     if (error) toast.error(error.message);
-    else {
-      setAds((prev) => prev.map((a) => a.id === rejectId ? { ...a, status: "rejected" } : a));
+    else if (!data) {
+      toast.error("This ad changed. Please review it again.");
+      await fetchAds();
+    } else {
+      replaceAd(data);
       toast.success("Ad rejected");
     }
     setRejectId(null);
@@ -199,25 +228,26 @@ const AdminAds = () => {
     const { error } = await supabase.from("ads").delete().eq("id", id);
     if (error) toast.error(error.message);
     else {
+      readVersion.current++;
       setAds((prev) => prev.filter((a) => a.id !== id));
       toast.success("Ad deleted");
     }
   };
 
   const handleToggleVerified = async (id: string, verified: boolean) => {
-    const { error } = await supabase.from("ads").update({ verified_member: verified } as any).eq("id", id);
+    const { data, error } = await supabase.from("ads").update({ verified_member: verified }).eq("id", id).select(ADMIN_COLUMNS).single();
     if (error) toast.error(error.message);
     else {
-      setAds((prev) => prev.map((a) => a.id === id ? { ...a, verified_member: verified } as any : a));
+      replaceAd(data);
       toast.success(verified ? "Marked as verified member" : "Verification removed");
     }
   };
 
   const handleBadge = async (id: string, badge: string) => {
-    const { error } = await supabase.from("ads").update({ badge }).eq("id", id);
+    const { data, error } = await supabase.from("ads").update({ badge }).eq("id", id).select(ADMIN_COLUMNS).single();
     if (error) toast.error(error.message);
     else {
-      setAds((prev) => prev.map((a) => a.id === id ? { ...a, badge } : a));
+      replaceAd(data);
       toast.success("Label updated");
     }
   };
@@ -341,9 +371,9 @@ const AdminAds = () => {
                         <div className="flex-1 min-w-0">
                           <h3 className="font-semibold text-foreground">{ad.title}</h3>
                           <p className="text-sm text-muted-foreground">{ad.category} · {new Date(ad.created_at).toLocaleDateString()}</p>
-                          {ad.status === "scheduled" && (ad as any).scheduled_at && (
+                          {ad.status === "scheduled" && ad.scheduled_at && (
                             <p className="text-xs text-primary mt-1 font-medium">
-                              ⏰ Publishes at {new Date((ad as any).scheduled_at).toLocaleString()}
+                              ⏰ Publishes at {scheduleDisplay(ad.scheduled_at)}
                             </p>
                           )}
                           <p className="text-sm text-muted-foreground mt-1 line-clamp-2">{ad.description}</p>
@@ -351,7 +381,7 @@ const AdminAds = () => {
                           <div className="flex flex-wrap items-center gap-2 mt-3">
                             {(ad.status === "pending" || ad.status === "scheduled") && (
                               <>
-                                <Button size="sm" onClick={() => { setApproveId(ad.id); setApproveBadge(ad.badge || "nra"); setApproveCashback(false); setScheduleAt(""); }}>
+                                <Button size="sm" onClick={() => openApproval(ad)}>
                                   <CheckCircle className="w-3 h-3 mr-1" /> {ad.status === "scheduled" ? "Approve / Reschedule" : "Approve"}
                                 </Button>
                                 {ad.status === "pending" && (
@@ -365,13 +395,13 @@ const AdminAds = () => {
                               <Trash2 className="w-3 h-3 mr-1" /> Delete
                             </Button>
                             <Button
-                              variant={(ad as any).verified_member ? "default" : "outline"}
+                              variant={ad.verified_member ? "default" : "outline"}
                               size="sm"
-                              onClick={() => handleToggleVerified(ad.id, !(ad as any).verified_member)}
-                              className={(ad as any).verified_member ? "bg-emerald-600 hover:bg-emerald-700" : ""}
+                              onClick={() => handleToggleVerified(ad.id, !ad.verified_member)}
+                              className={ad.verified_member ? "bg-emerald-600 hover:bg-emerald-700" : ""}
                             >
                               <ShieldCheck className="w-3 h-3 mr-1" />
-                              {(ad as any).verified_member ? "Verified ✓" : "Verify Member"}
+                              {ad.verified_member ? "Verified ✓" : "Verify Member"}
                             </Button>
                             <Select value={ad.badge || "nra"} onValueChange={(v) => handleBadge(ad.id, v)}>
                               <SelectTrigger className="w-32 h-8 text-xs">
@@ -470,7 +500,7 @@ const AdminAds = () => {
         </Tabs>
 
         {/* Approve Dialog */}
-        <Dialog open={!!approveId} onOpenChange={(open) => { if (!open) { setApproveId(null); setApproveBadge("nra"); setApproveCashback(false); setScheduleAt(""); } }}>
+        <Dialog open={!!review} onOpenChange={(open) => { if (!open && !saving) setReview(null); }}>
           <DialogContent>
             <DialogHeader><DialogTitle>Approve or Schedule Ad</DialogTitle></DialogHeader>
             <div className="space-y-4">
@@ -496,24 +526,25 @@ const AdminAds = () => {
                 <Label htmlFor="cashback-check">Money Back Guaranteed</Label>
               </div>
               <div className="space-y-2 pt-2 border-t border-border">
-                <Label htmlFor="schedule-at">Schedule publish time (optional)</Label>
+                <Label htmlFor="schedule-at">Schedule publish time (Sri Lanka)</Label>
                 <Input
                   id="schedule-at"
                   type="datetime-local"
+                  disabled={saving}
                   value={scheduleAt}
                   onChange={(e) => setScheduleAt(e.target.value)}
                 />
-                <p className="text-xs text-muted-foreground">Leave empty to publish immediately. If set, the ad will auto-publish at the chosen time.</p>
+                <DialogDescription className="text-xs text-muted-foreground">Leave empty to approve now. Set a future time to publish automatically, even with this page closed.</DialogDescription>
               </div>
             </div>
             <DialogFooter className="gap-2">
-              <Button variant="outline" onClick={() => setApproveId(null)}>Cancel</Button>
+              <Button variant="outline" disabled={saving} onClick={() => setReview(null)}>Cancel</Button>
               {scheduleAt ? (
-                <Button onClick={handleSchedule}>
+                <Button disabled={saving} onClick={savePublication}>
                   <Clock className="w-3 h-3 mr-1" /> Schedule
                 </Button>
               ) : (
-                <Button onClick={handleApprove}>Approve Now</Button>
+                <Button disabled={saving} onClick={savePublication}>Approve Now</Button>
               )}
             </DialogFooter>
           </DialogContent>

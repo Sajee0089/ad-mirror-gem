@@ -1,3 +1,4 @@
+import { watchPublications } from "@/lib/watchPublications";
 import { useEffect, useState } from "react";
 import { publicSupabase } from "@/lib/publicSupabase";
 import type { Database } from "@/integrations/supabase/types";
@@ -10,6 +11,7 @@ export function useListings(category: string | null, district: string | null) {
   useEffect(() => {
     if (!category && !district) return;
     let cancelled = false;
+    let newest: string | null | undefined;
     const fetchListings = async () => {
       const rows: Row[] = [];
       for (;;) {
@@ -22,16 +24,18 @@ export function useListings(category: string | null, district: string | null) {
         const { data, error } = await query.range(rows.length, rows.length + 499);
         if (cancelled) return;
         if (error || !data) {
-          setResult({ key, ads: [], error: true });
+          if (newest === undefined) setResult({ key, ads: [], error: true });
           return;
         }
         rows.push(...data);
         if (data.length < 500) break;
       }
+      newest = rows[0]?.id ?? null;
       setResult({ key, ads: rows, error: false });
     };
     fetchListings();
-    return () => { cancelled = true; };
+    const unwatch = watchPublications(() => newest, fetchListings, category, district);
+    return () => { cancelled = true; unwatch(); };
   }, [category, district, key]);
   return result?.key === key ? { ...result, loading: false } : { ads: [], loading: true, error: false };
 }

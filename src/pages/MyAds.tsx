@@ -1,3 +1,4 @@
+import { useScheduleRefresh } from "@/hooks/useScheduleRefresh";
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
@@ -26,11 +27,13 @@ type Ad = {
   image_url: string | null;
   status: string;
   rejection_reason: string | null;
+  scheduled_at: string | null;
   created_at: string;
 };
 
 const statusConfig: Record<string, { label: string; icon: any; variant: "default" | "secondary" | "destructive" | "outline" }> = {
   pending: { label: "Pending", icon: Clock, variant: "secondary" },
+  scheduled: { label: "Scheduled", icon: Clock, variant: "secondary" },
   approved: { label: "Approved", icon: CheckCircle, variant: "default" },
   rejected: { label: "Rejected", icon: XCircle, variant: "destructive" },
 };
@@ -59,17 +62,22 @@ const MyAds = () => {
     return () => { cancelled = true; subscription.unsubscribe(); };
   }, [navigate]);
 
-  const fetchAds = async (uid: string) => {
-    setLoading(true);
+  const fetchAds = async (uid: string, silent = false) => {
+    if (!silent) setLoading(true);
     const { data, error } = await supabase
       .from("ads")
-      .select("id, title, description, category, image_url, status, rejection_reason, created_at")
+      .select("id, title, description, category, image_url, status, scheduled_at, rejection_reason, created_at")
       .eq("user_id", uid)
       .order("created_at", { ascending: false });
     if (error) toast.error(error.message);
     else setAds((data as Ad[]) || []);
     setLoading(false);
   };
+
+  useScheduleRefresh(ads, async () => {
+    const { data: { session } } = await supabase.auth.getSession();
+    if (session) await fetchAds(session.user.id, true);
+  });
 
   const handleDelete = async (id: string) => {
     const { error } = await supabase.from("ads").delete().eq("id", id);
@@ -157,7 +165,7 @@ const MyAds = () => {
                         </p>
                       )}
                       <div className="flex gap-2 mt-3">
-                        <Button variant="outline" size="sm" onClick={() => openEdit(ad)}>
+                        <Button variant="outline" size="sm" disabled={ad.status === "scheduled"} onClick={() => openEdit(ad)}>
                           <Pencil className="w-3 h-3 mr-1" /> Edit
                         </Button>
                         <AlertDialog>
