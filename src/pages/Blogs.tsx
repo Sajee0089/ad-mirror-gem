@@ -99,12 +99,12 @@ const Blogs = () => {
 
       const { error } = await supabase.from("blog_posts").insert({
         title: newTitle.trim(),
+        slug: `${newTitle.trim().toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 80) || "blog"}-${crypto.randomUUID()}`,
         excerpt: newExcerpt.trim() || null,
         content: newContent.trim(),
         author: newAuthor.trim() || "Ads SL Team",
         image_url: imageUrl,
-        user_id: user.id,
-      } as any);
+      });
 
       if (error) throw error;
 
