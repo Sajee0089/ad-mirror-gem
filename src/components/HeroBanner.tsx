@@ -1,5 +1,6 @@
+import { HOME_HEADING } from "@/lib/searchPages";
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { ShieldCheck, AlertTriangle } from "lucide-react";
 import {
@@ -14,7 +15,6 @@ import {
 } from "@/components/ui/alert-dialog";
 
 const HeroBanner = () => {
-  const navigate = useNavigate();
   const [verifyOpen, setVerifyOpen] = useState(false);
   const [disclaimerOpen, setDisclaimerOpen] = useState(false);
 
@@ -27,13 +27,13 @@ const HeroBanner = () => {
   return (
     <div className="hero-gradient rounded-lg px-8 py-4 text-center mb-4">
       <h1 className="text-2xl md:text-3xl font-bold text-primary-foreground mb-0.5">
-        Ads SL – Free Classified Ads in Sri Lanka
+        {HOME_HEADING}
       </h1>
       <p className="text-lg font-semibold text-primary-foreground/90 mb-0.5">
-        The #1 Lanka Add Platform
+        Browse by district or category
       </p>
       <p className="text-sm text-primary-foreground/70 mb-3">
-        for Personal Ads in Sri Lanka
+        Find local services, personal ads and rooms for rent.
       </p>
 
       <div className="flex items-center justify-center gap-2 flex-wrap mb-2">
@@ -45,8 +45,8 @@ const HeroBanner = () => {
         >
           Agents
         </Button>
-        <Button size="sm" variant="secondary" className="font-medium" onClick={() => navigate("/blogs")}>
-          Blogs
+        <Button size="sm" variant="secondary" className="font-medium" asChild>
+          <Link to="/blog">Blog</Link>
         </Button>
       </div>
 
@@ -58,7 +58,7 @@ const HeroBanner = () => {
           onClick={() => setVerifyOpen(true)}
         >
           <ShieldCheck className="w-4 h-4 mr-1" />
-          Become A Verify...
+          Get verified
         </Button>
         <Button
           size="sm"

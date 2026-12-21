@@ -1,3 +1,6 @@
+import PageSeo from "@/components/PageSeo";
+import { adMeta } from "@/lib/searchPages";
+import { districts } from "@/data/districts";
 import { useParams, Link } from "react-router-dom";
 import { useEffect, useState } from "react";
 import { Helmet } from "react-helmet-async";
@@ -6,7 +9,7 @@ import { publicSupabase } from "@/lib/publicSupabase";
 import Navbar from "@/components/Navbar";
 import { Button } from "@/components/ui/button";
 import { Eye, Heart, Phone, MessageCircle, MapPin, Tag, ChevronRight } from "lucide-react";
-import { SITE_URL, getDistrictUrl, getCategoryUrl, getAdUrl, categorySlugMap, districtToSlug } from "@/lib/seo";
+import { getCanonicalHostForCategory, getDistrictUrl, getCategoryUrl, categorySlugMap, districtToSlug } from "@/lib/seo";
 import { formatCount } from "@/lib/utils";
 
 const badgeStyles: Record<string, string> = {
@@ -48,21 +51,33 @@ const AdPage = () => {
   const { slug } = useParams<{ slug: string }>();
   const [ad, setAd] = useState<DbAd | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [selectedImageIndex, setSelectedImageIndex] = useState(0);
   const [isFavorited, setIsFavorited] = useState(false);
   const [favCount, setFavCount] = useState(0);
   const [viewCount, setViewCount] = useState(0);
 
   useEffect(() => {
+    let cancelled = false;
+    setLoadFailed(false);
+    setAd(null);
+    setSelectedImageIndex(0);
+    setIsFavorited(false);
     const fetchAd = async () => {
       setLoading(true);
-      const { data } = await (publicSupabase as any)
+      const { data, error } = await publicSupabase
         .from("ads")
         .select("id, title, description, image_url, additional_image_urls, badge, cashback, category, created_at, approved_at, view_count, favorite_count, contact_phone, location, verified_member, slug")
         .eq("slug", slug)
         .eq("status", "approved")
         .maybeSingle();
 
+      if (cancelled) return;
+      if (error) {
+        setLoadFailed(true);
+        setLoading(false);
+        return;
+      }
       if (data) {
         setAd(data as DbAd);
         setFavCount(data.favorite_count || 0);
@@ -78,12 +93,13 @@ const AdPage = () => {
             .eq("ad_id", data.id)
             .eq("user_id", session.user.id)
             .maybeSingle();
-          setIsFavorited(!!fav);
+          if (!cancelled) setIsFavorited(!!fav);
         }
       }
-      setLoading(false);
+      if (!cancelled) setLoading(false);
     };
     if (slug) fetchAd();
+    return () => { cancelled = true; };
   }, [slug]);
 
   const toggleFavorite = async () => {
@@ -116,6 +132,18 @@ const AdPage = () => {
     );
   }
 
+  if (loadFailed) {
+    return (
+      <div className="min-h-screen bg-background">
+        <Navbar />
+        <p className="py-12 text-center" role="alert">
+          Could not load this listing.{" "}
+          <button className="underline" onClick={() => window.location.reload()}>Try again</button>
+        </p>
+      </div>
+    );
+  }
+
   if (!ad) {
     return (
       <div className="min-h-screen bg-background">
@@ -134,63 +162,12 @@ const AdPage = () => {
 
   const allImages = [ad.image_url, ...(ad.additional_image_urls || [])].filter(Boolean) as string[];
   const phone = ad.contact_phone || null;
-  const canonicalUrl = `${SITE_URL}/ad/${ad.slug}`;
-  
-  // Fixed meta title to be under 65 chars
-  const metaTitle = `${ad.title.substring(0, 40)}${ad.title.length > 40 ? '...' : ''} | Ads SL`;
-  const metaDesc = ad.description.slice(0, 150) + `... Find ${ad.category} ads in ${ad.location || "Sri Lanka"} on Ads SL.`;
-
-  // Structured data with required fields
-  const jsonLd = {
-    "@context": "https://schema.org",
-    "@type": "Product",
-    name: ad.title,
-    description: ad.description.slice(0, 500),
-    image: allImages[0] || `${SITE_URL}/logo.png`,
-    url: canonicalUrl,
-    category: ad.category,
-    brand: { "@type": "Organization", name: "Ads SL" },
-    seller: {
-      "@type": "Organization",
-      name: "Ads SL",
-      url: SITE_URL,
-    },
-    offers: {
-      "@type": "Offer",
-      availability: "https://schema.org/InStock",
-      areaServed: { "@type": "Country", name: "Sri Lanka" },
-      price: "Contact seller",
-      priceCurrency: "LKR",
-    },
-  };
-
-  const breadcrumbJsonLd = {
-    "@context": "https://schema.org",
-    "@type": "BreadcrumbList",
-    itemListElement: [
-      { "@type": "ListItem", position: 1, name: "Home", item: SITE_URL },
-      ...(ad.location ? [{ "@type": "ListItem", position: 2, name: ad.location, item: `${SITE_URL}/district/${districtToSlug(ad.location)}` }] : []),
-      { "@type": "ListItem", position: ad.location ? 3 : 2, name: ad.category, item: `${SITE_URL}/${categorySlugMap[ad.category] || ad.category}` },
-      { "@type": "ListItem", position: ad.location ? 4 : 3, name: ad.title, item: canonicalUrl },
-    ],
-  };
+  const meta = adMeta(ad, getCanonicalHostForCategory(ad.category));
+  const inDistrict = ad.location && districts.includes(ad.location);
 
   return (
     <div className="min-h-screen bg-background">
-      <Helmet>
-        <title>{metaTitle}</title>
-        <meta name="description" content={metaDesc} />
-        <meta name="robots" content={ad.description.trim().length < 40 || !ad.image_url ? "noindex, follow" : "index, follow"} />
-        <link rel="canonical" href={canonicalUrl} />
-        <meta property="og:title" content={metaTitle} />
-        <meta property="og:description" content={metaDesc} />
-        <meta property="og:url" content={canonicalUrl} />
-        {allImages[0] && <meta property="og:image" content={allImages[0]} />}
-        <meta property="og:type" content="article" />
-        <meta property="og:site_name" content="Ads SL" />
-        <script type="application/ld+json">{JSON.stringify(jsonLd)}</script>
-        <script type="application/ld+json">{JSON.stringify(breadcrumbJsonLd)}</script>
-      </Helmet>
+      <PageSeo {...meta} />
 
       <Navbar />
 
@@ -199,7 +176,7 @@ const AdPage = () => {
         <nav className="flex items-center gap-1 text-sm text-muted-foreground mb-4 flex-wrap" aria-label="Breadcrumb">
           <Link to="/" className="hover:text-primary">Home</Link>
           <ChevronRight className="w-3 h-3" />
-          {ad.location && (
+          {inDistrict && (
             <>
               <Link to={getDistrictUrl(ad.location)} className="hover:text-primary">{ad.location}</Link>
               <ChevronRight className="w-3 h-3" />
@@ -213,6 +190,7 @@ const AdPage = () => {
         {/* Main Image */}
         <div className="w-full rounded-lg overflow-hidden bg-muted aspect-video mb-4">
           <img
+            decoding="async"
             src={allImages[selectedImageIndex] || "/placeholder.svg"}
             alt={`${ad.title} - ${ad.category} ad in ${ad.location || "Sri Lanka"}`}
             className="w-full h-full object-cover"
@@ -228,7 +206,7 @@ const AdPage = () => {
                 onClick={() => setSelectedImageIndex(i)}
                 className={`w-16 h-16 sm:w-20 sm:h-20 rounded-md overflow-hidden border-2 shrink-0 ${i === selectedImageIndex ? "border-primary" : "border-border"}`}
               >
-                <img src={img} alt={`${ad.title} photo ${i + 1}`} className="w-full h-full object-cover" />
+                <img loading="lazy" decoding="async" src={img} alt={`${ad.title} photo ${i + 1}`} className="w-full h-full object-cover" />
               </button>
             ))}
           </div>
@@ -253,11 +231,12 @@ const AdPage = () => {
 
         {/* Meta info */}
         <div className="flex items-center gap-4 text-sm text-muted-foreground mb-4 flex-wrap">
-          {ad.location && (
+          {inDistrict && (
             <Link to={getDistrictUrl(ad.location)} className="flex items-center gap-1 hover:text-primary">
               <MapPin className="w-4 h-4" /> {ad.location}
             </Link>
           )}
+          {ad.location && !inDistrict && <span className="flex items-center gap-1"><MapPin className="w-4 h-4" />{ad.location}</span>}
           <Link to={getCategoryUrl(ad.category)} className="flex items-center gap-1 hover:text-primary">
             <Tag className="w-4 h-4" /> {ad.category}
           </Link>
@@ -297,7 +276,7 @@ const AdPage = () => {
         <div className="border-t border-border pt-4 mb-8">
           <h2 className="font-semibold text-lg text-foreground mb-3">Browse More</h2>
           <div className="flex flex-wrap gap-2">
-            {ad.location && (
+            {inDistrict && (
               <Link to={getDistrictUrl(ad.location)} className="text-sm px-3 py-1.5 rounded-full bg-secondary text-secondary-foreground hover:bg-secondary/80">
                 All ads in {ad.location}
               </Link>
@@ -305,7 +284,7 @@ const AdPage = () => {
             <Link to={getCategoryUrl(ad.category)} className="text-sm px-3 py-1.5 rounded-full bg-secondary text-secondary-foreground hover:bg-secondary/80">
               All {ad.category} ads
             </Link>
-            {ad.location && (
+            {inDistrict && (
               <Link
                 to={`/${districtToSlug(ad.location)}/${categorySlugMap[ad.category] || ad.category}`}
                 className="text-sm px-3 py-1.5 rounded-full bg-secondary text-secondary-foreground hover:bg-secondary/80"
@@ -313,7 +292,7 @@ const AdPage = () => {
                 {ad.category} in {ad.location}
               </Link>
             )}
-            <Link to="/blogs" className="text-sm px-3 py-1.5 rounded-full bg-secondary text-secondary-foreground hover:bg-secondary/80">
+            <Link to="/blog" className="text-sm px-3 py-1.5 rounded-full bg-secondary text-secondary-foreground hover:bg-secondary/80">
               Read Blog
             </Link>
           </div>
@@ -364,8 +343,7 @@ const AdPage = () => {
         {/* SEO Footer */}
         <footer className="mt-8 border-t border-border pt-6 pb-4 text-muted-foreground text-xs space-y-2">
           <p>
-            Find the best {ad.category} ads in {ad.location || "Sri Lanka"} on Ads SL.
-            Browse classified ads across all 25 districts including Colombo, Kandy, Galle, and more.
+            Check the location and details directly with the advertiser. <Link to="/safety-tips" className="underline">Read our safety tips</Link>.
           </p>
           <div className="flex flex-wrap gap-2 mt-4">
             <Link to="/about" className="hover:text-primary">About Us</Link>

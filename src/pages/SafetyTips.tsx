@@ -1,3 +1,4 @@
+import { staticPages } from "@/lib/searchPages";
 import { Link } from "react-router-dom";
 import Navbar from "@/components/Navbar";
 import PageSeo from "@/components/PageSeo";
@@ -18,8 +19,7 @@ export default function SafetyTips() {
   return (
     <div className="min-h-screen bg-background">
       <PageSeo
-        title="Safety Tips for Classified Ads in Sri Lanka | Ads SL"
-        description="Stay safe when browsing or replying to classified ads in Sri Lanka. Learn how to spot scams, verify sellers, and report suspicious listings on Ads SL."
+        {...staticPages["/safety-tips"]}
         canonical={canonical}
         schema={breadcrumbJsonLd}
       />

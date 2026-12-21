@@ -18,7 +18,7 @@ export const districtToSlug = (district: string) =>
 export const districtFromSlug = (slug: string, districts: string[]) =>
   districts.find((d) => districtToSlug(d) === slug) || null;
 
-export const getAdUrl = (slug: string) => `/ad/${slug}`;
+export const getAdUrl = (slug: string) => `/ad/${encodeURIComponent(slug)}`;
 export const getDistrictUrl = (district: string) => `/district/${districtToSlug(district)}`;
 export const getCategoryUrl = (category: string) => `/${categorySlugMap[category] || category}`;
 export const getDistrictCategoryUrl = (district: string, category: string) =>

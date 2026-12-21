@@ -1,15 +1,16 @@
+import { useListings } from "@/hooks/useListings";
+import { collectionSchemas, listingMeta, PAGE_SIZE, pageFrom } from "@/lib/searchPages";
+import { districtFromSlug, categorySlugMap, getDistrictCategoryUrl, getCanonicalHostForCategory } from "@/lib/seo";
+import { getAdultBaseUrl, MAIN_SITE_URL } from "@/config/categories";
+import PageSeo from "@/components/PageSeo";
+import NotFound from "./NotFound";
 import { useParams, Link, useSearchParams } from "react-router-dom";
-import { useEffect, useState } from "react";
-import { Helmet } from "react-helmet-async";
-import { supabase } from "@/integrations/supabase/client";
-import { publicSupabase } from "@/lib/publicSupabase";
 import Navbar from "@/components/Navbar";
 import AdCard from "@/components/AdCard";
 import type { AdType } from "@/components/AdCard";
 import SeoPagination from "@/components/SeoPagination";
 import { ChevronRight, MapPin } from "lucide-react";
 import { districts } from "@/data/districts";
-import { SITE_URL, districtFromSlug, districtToSlug, categorySlugMap, getDistrictUrl } from "@/lib/seo";
 
 function getTimeAgo(dateStr: string): string {
   const diff = Date.now() - new Date(dateStr).getTime();
@@ -21,58 +22,21 @@ function getTimeAgo(dateStr: string): string {
   return `${Math.floor(hours / 24)}d ago`;
 }
 
-const districtDescriptions: Record<string, string> = {
-  "Colombo": "Colombo, Sri Lanka's commercial capital, is the most active city for classified ads. Find spa services, personal ads, rooms, and more in Colombo on Ads SL.",
-  "Kandy": "Kandy, the cultural capital of Sri Lanka, offers a vibrant classified ads market. Browse ads for services, rooms, and personal listings in Kandy.",
-  "Galle": "Galle, known for its historic fort and coastal beauty, is a growing market for classified ads. Find services and listings in Galle on Ads SL.",
-  "Jaffna": "Jaffna, the capital of Sri Lanka's Northern Province, has a growing online presence. Browse classified ads and services in Jaffna.",
-  "Matara": "Matara is a major city in southern Sri Lanka. Find classified ads for services, rooms, and personal listings in Matara.",
-  "Kurunegala": "Kurunegala is a key city in North Western Province. Browse free classified ads and services in Kurunegala on Ads SL.",
-  "Gampaha": "Gampaha district, adjacent to Colombo, is one of the most populated areas. Find classified ads for various services in Gampaha.",
-  "Badulla": "Badulla, in the hill country of Sri Lanka, offers unique local services. Browse classified ads in Badulla on Ads SL.",
-  "Ratnapura": "Ratnapura, the gem capital of Sri Lanka, offers classified ads for various services. Browse listings in Ratnapura.",
-};
-
 const DistrictPage = () => {
   const { district: districtSlug } = useParams<{ district: string }>();
   const district = districtFromSlug(districtSlug || "", districts);
-  const [ads, setAds] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [searchParams] = useSearchParams();
-  const requestedPage = Number(searchParams.get("page") || "1");
-  const currentPage = Number.isInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;
-  const ADS_PER_PAGE = 15;
-
-  useEffect(() => {
-    const fetchAds = async () => {
-      if (!district) { setLoading(false); return; }
-      setLoading(true);
-      const { data } = await (publicSupabase
-        .from("ads")
-        .select("id, title, description, image_url, additional_image_urls, badge, cashback, category, created_at, approved_at, view_count, favorite_count, contact_phone, location, verified_member, slug")
-        .eq("status", "approved")
-        .eq("location", district)
-        .order("approved_at", { ascending: false }) as any);
-      if (data) setAds(data);
-      setLoading(false);
-    };
-    fetchAds();
-  }, [district]);
-
-  if (!district) {
-    return (
-      <div className="min-h-screen bg-background">
-        <Navbar />
-        <div className="max-w-4xl mx-auto px-4 py-12 text-center">
-          <h1 className="text-2xl font-bold mb-4">District Not Found</h1>
-          <Link to="/" className="text-primary hover:underline">← Back to Home</Link>
-        </div>
-      </div>
-    );
+  const category = null;
+  const { ads, loading, error } = useListings(category, district);
+  const [params] = useSearchParams();
+  const currentPage = pageFrom(params);
+  const totalPages = Math.ceil(ads.length / PAGE_SIZE);
+  if (!district || !currentPage || (!loading && !error && currentPage > Math.max(1, totalPages))) {
+    return <NotFound />;
   }
-
-  const totalPages = Math.ceil(ads.length / ADS_PER_PAGE);
-  const paginatedAds = ads.slice((currentPage - 1) * ADS_PER_PAGE, currentPage * ADS_PER_PAGE);
+  const paginatedAds = ads.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+  const meta = listingMeta(category, district, currentPage, getCanonicalHostForCategory(category));
+  const schemas = collectionSchemas(meta, paginatedAds, currentPage, district, category, getAdultBaseUrl() || MAIN_SITE_URL);
+  const noIndex = !loading && !error && ads.length === 0;
 
   const adCards: AdType[] = paginatedAds.map((ad, i) => ({
     id: i,
@@ -93,76 +57,11 @@ const DistrictPage = () => {
     slug: ad.slug || undefined,
   }));
 
-  const metaTitle = `Free Classified Ads in ${district} | Ads SL`;
-  const metaDesc = `Browse current SL Ads and Lanka Ads in ${district}, Sri Lanka. Find local services, rooms, personal ads and other classified listings.`;
-  const canonicalUrl = `${SITE_URL}/district/${districtSlug}`;
-  const districtDesc = districtDescriptions[district] || `Browse free classified ads in ${district}, Sri Lanka. Find local services, rooms, personal ads and more on Ads SL.`;
-
-  const categories = Object.keys(categorySlugMap);
-
-  // Structured data
-  const breadcrumbJsonLd = {
-    "@context": "https://schema.org",
-    "@type": "BreadcrumbList",
-    itemListElement: [
-      { "@type": "ListItem", position: 1, name: "Home", item: SITE_URL },
-      { "@type": "ListItem", position: 2, name: district },
-    ],
-  };
-
-  const itemListJsonLd = {
-    "@context": "https://schema.org",
-    "@type": "CollectionPage",
-    name: metaTitle,
-    description: metaDesc,
-    url: canonicalUrl,
-    mainEntity: {
-      "@type": "ItemList",
-      numberOfItems: ads.length,
-      itemListElement: paginatedAds.slice(0, 10).map((ad: any, i: number) => ({
-        "@type": "ListItem",
-        position: i + 1,
-        url: ad.slug ? `${SITE_URL}/ad/${ad.slug}` : canonicalUrl,
-        name: ad.title,
-      })),
-    },
-  };
-
-  const faqJsonLd = {
-    "@context": "https://schema.org",
-    "@type": "FAQPage",
-    mainEntity: [
-      {
-        "@type": "Question",
-        name: `How to post free ads in ${district}?`,
-        acceptedAnswer: { "@type": "Answer", text: `Create a free account on Ads SL, click 'Post Ad', select ${district} as your location, fill in your ad details, and submit. Your ad will be reviewed and published within hours.` },
-      },
-      {
-        "@type": "Question",
-        name: `What types of ads can I find in ${district}?`,
-        acceptedAnswer: { "@type": "Answer", text: `You can find spa services, personal ads, rooms for rent, marriage proposals, toys & accessories, and more in ${district} on Ads SL.` },
-      },
-    ],
-  };
+  const categories = Object.keys(categorySlugMap).filter((cat) => ads.some((ad) => ad.category === cat));
 
   return (
     <div className="min-h-screen bg-background">
-      <Helmet>
-        <title>{metaTitle}</title>
-        <meta name="description" content={metaDesc} />
-        <meta name="robots" content={!loading && ads.length === 0 ? "noindex, follow" : "index, follow"} />
-        <link rel="canonical" href={canonicalUrl} />
-        <meta property="og:title" content={metaTitle} />
-        <meta property="og:description" content={metaDesc} />
-        <meta property="og:url" content={canonicalUrl} />
-        <meta property="og:type" content="website" />
-        <meta property="og:site_name" content="Ads SL" />
-        <meta property="og:image" content={`${SITE_URL}/logo.png`} />
-        <script type="application/ld+json">{JSON.stringify(breadcrumbJsonLd)}</script>
-        <script type="application/ld+json">{JSON.stringify(itemListJsonLd)}</script>
-        <script type="application/ld+json">{JSON.stringify(faqJsonLd)}</script>
-      </Helmet>
-
+      <PageSeo {...meta} noIndex={noIndex} schemas={schemas} />
       <Navbar />
 
       <div className="max-w-5xl mx-auto px-4 py-6">
@@ -175,25 +74,27 @@ const DistrictPage = () => {
 
         <div className="flex items-center gap-2 mb-2">
           <MapPin className="w-6 h-6 text-primary" />
-          <h1 className="text-2xl sm:text-3xl font-bold text-foreground">Free Ads in {district}</h1>
+          <h1 className="text-2xl sm:text-3xl font-bold text-foreground">{meta.h1}</h1>
         </div>
         <p className="text-muted-foreground mb-4">
-          {districtDesc}
+          {meta.description}
         </p>
         <p className="text-sm text-muted-foreground mb-6">
-          {ads.length} classified ads available in {district}.
+          {!loading && !error && ads.length > 0 && `${ads.length} current listing${ads.length === 1 ? "" : "s"} in ${district}.`}
         </p>
 
         {/* Category links */}
         <div className="flex flex-wrap gap-2 mb-6">
           {categories.map((cat) => (
-            <Link key={cat} to={`/${districtToSlug(district)}/${categorySlugMap[cat]}`} className="text-xs px-3 py-1.5 rounded-full bg-secondary text-secondary-foreground hover:bg-secondary/80 transition-colors">
+            <Link key={cat} to={getDistrictCategoryUrl(district, cat)} className="text-xs px-3 py-1.5 rounded-full bg-secondary text-secondary-foreground hover:bg-secondary/80 transition-colors">
               {cat} in {district}
             </Link>
           ))}
         </div>
 
-        {loading ? (
+        {error ? (
+          <p role="alert" className="py-6">Listings are temporarily unavailable. <button className="underline" onClick={() => window.location.reload()}>Try again</button></p>
+        ) : loading ? (
           <p className="text-center text-muted-foreground py-12">Loading...</p>
         ) : ads.length === 0 ? (
           <p className="text-center text-muted-foreground py-12">No ads found in {district}.</p>
@@ -212,35 +113,20 @@ const DistrictPage = () => {
           </>
         )}
 
-        {/* FAQ */}
-        <div className="border-t border-border pt-6 mt-8">
-          <h2 className="font-semibold text-lg text-foreground mb-4">Frequently Asked Questions</h2>
-          <div className="space-y-4">
-            <div>
-              <h3 className="font-medium text-foreground text-sm">How to post free ads in {district}?</h3>
-              <p className="text-sm text-muted-foreground mt-1">Create a free account on Ads SL, click 'Post Ad', select {district} as your location, add details and images, and submit. Your ad will be reviewed and published.</p>
-            </div>
-            <div>
-              <h3 className="font-medium text-foreground text-sm">What types of ads can I find in {district}?</h3>
-              <p className="text-sm text-muted-foreground mt-1">You can find spa services, personal ads, rooms for rent, marriage proposals, live cam shows, toys & accessories, and more in {district} on Ads SL.</p>
-            </div>
-          </div>
-        </div>
-
-        {/* Other districts */}
-        <div className="border-t border-border pt-6 mt-8">
-          <h2 className="font-semibold text-lg text-foreground mb-3">Browse Other Districts</h2>
-          <div className="flex flex-wrap gap-2">
-            {districts.filter((d) => d !== district).map((d) => (
-              <Link key={d} to={getDistrictUrl(d)} className="text-xs px-3 py-1.5 rounded-full bg-muted text-muted-foreground hover:bg-primary/10 hover:text-primary transition-colors">
-                {d}
-              </Link>
-            ))}
-          </div>
-        </div>
+        <section className="border-t border-border pt-6 mt-8 space-y-2">
+          <h2 className="font-semibold text-lg">How to post a free ad in {district}</h2>
+          <p className="text-sm text-muted-foreground">
+            Choose {district} when posting. Include the town or neighbourhood in the description
+            so readers can tell how far away the listing is. Add your own photos and submit for review.
+          </p>
+          <nav className="flex flex-wrap gap-4 text-sm text-primary" aria-label="More options">
+            <Link to="/post-ad">Post a free ad</Link>
+            <Link to="/">Browse all districts</Link>
+            <Link to="/safety-tips">Safety tips</Link>
+          </nav>
+        </section>
 
         <footer className="mt-8 border-t border-border pt-6 pb-4 text-muted-foreground text-xs space-y-2">
-          <p>Ads SL is Sri Lanka's leading free classified ads platform. Find the best services, deals, and listings in {district} and across all 25 districts of Sri Lanka.</p>
           <div className="flex flex-wrap gap-2 mt-2">
             <Link to="/about" className="hover:text-primary">About Us</Link>
             <span>·</span>
@@ -248,7 +134,7 @@ const DistrictPage = () => {
             <span>·</span>
             <Link to="/terms" className="hover:text-primary">Terms</Link>
             <span>·</span>
-            <Link to="/blogs" className="hover:text-primary">Blog</Link>
+            <Link to="/blog" className="hover:text-primary">Blog</Link>
           </div>
         </footer>
       </div>

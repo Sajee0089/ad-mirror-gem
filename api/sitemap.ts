@@ -1,204 +1,106 @@
 import {
-  API_CATEGORIES,
-  API_DISTRICTS,
-  MAIN_SITE_URL,
-  MIN_COMBO_ADS_FOR_INDEX,
-  categoryByName,
-  deduplicateAds,
-  districtToSlug,
-  escapeXml,
-  fetchSupabase,
-  getCanonicalBase,
-  isThinAdRow,
-  toIsoDate,
-} from "./_seoShared";
+  API_CATEGORIES, API_DISTRICTS, MAIN_SITE_URL, categoryByName, deduplicateAds, districtToSlug,
+  escapeXml, fetchAll, getCanonicalBase, toIsoDate,
+} from "./_seoShared.js";
+import { isThin, MIN_LOCAL_LISTINGS, staticPages, validSlug, type Listing } from "../src/lib/searchPages.js";
 
-const MAX_URLS_PER_FILE = 10000;
+type Ad = Listing & { contact_phone?: string | null; updated_at?: string | null; approved_at?: string | null };
+type Post = { slug: string; updated_at?: string | null; created_at?: string | null };
 
-interface AdSitemapRow {
-  slug: string;
-  category: string;
-  location: string | null;
-  description: string | null;
-  image_url: string | null;
-  contact_phone: string | null;
-  updated_at: string | null;
-  approved_at: string | null;
+function entry(path: string, date?: string | null) {
+  const last = toIsoDate(date);
+  return `  <url><loc>${escapeXml(MAIN_SITE_URL + path)}</loc>${last ? "<lastmod>" + last + "</lastmod>" : ""}</url>\n`;
 }
+const xmlStart = '<?xml version="1.0" encoding="UTF-8"?>\n';
+const xmlns = 'xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"';
+const urlset = (items: string[]) => xmlStart + "<urlset " + xmlns + ">\n" + items.join("") + "</urlset>\n";
+const missing = { status: 404, xml: xmlStart + "<error>Unknown sitemap</error>" };
 
-interface BlogSitemapRow {
-  slug: string;
-  updated_at: string | null;
-  created_at: string | null;
-}
+export function sitemapParts(rows: Ad[], blogs: Post[]) {
+  const parts = new Map<string, string[]>();
+  const add = (key: string, tag: string) => {
+    const list = parts.get(key) || [];
+    list.push(tag);
+    parts.set(key, list);
+  };
+  add("static", entry("/"));
+  for (const path of Object.keys(staticPages)) add("static", entry(path));
 
-function urlTag(loc: string, lastmod?: string | null): string {
-  return `  <url><loc>${escapeXml(loc)}</loc>${lastmod ? `<lastmod>${lastmod}</lastmod>` : ""}</url>\n`;
-}
-
-function wrapUrlset(body: string): string {
-  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${body}</urlset>\n`;
-}
-
-function maxDate(a: string | null, b: string | null): string | null {
-  if (!a) return b;
-  if (!b) return a;
-  return a > b ? a : b;
-}
-
-export async function buildSitemapXml(type: string): Promise<{ status: number; xml: string }> {
-  const ads = deduplicateAds(await fetchSupabase<AdSitemapRow>(
-    "ads?select=slug,category,location,description,image_url,contact_phone,updated_at,approved_at&status=eq.approved&slug=not.is.null&order=updated_at.desc&limit=50000",
-  ));
-  const blogs = await fetchSupabase<BlogSitemapRow>(
-    "blog_posts?select=slug,updated_at,created_at&order=updated_at.desc&limit=5000",
-  );
-
-  const indexableAds = ads.filter((a) => a.slug && !isThinAdRow(a));
-  const nonAdultAds = indexableAds.filter((a) => !categoryByName(a.category)?.adult);
-  const adultAds = indexableAds.filter((a) => Boolean(categoryByName(a.category)?.adult));
-
-  const perCategory = new Map<string, { count: number; lastmod: string | null }>();
-  const perDistrict = new Map<string, { count: number; lastmod: string | null }>();
-  const perCombo = new Map<string, { count: number; lastmod: string | null }>();
-  let latestAdDate: string | null = null;
-
-  for (const a of ads) {
-    const lm = toIsoDate(a.updated_at || a.approved_at);
-    latestAdDate = maxDate(latestAdDate, lm);
-    if (a.category) {
-      const cur = perCategory.get(a.category) || { count: 0, lastmod: null };
-      cur.count++;
-      cur.lastmod = maxDate(cur.lastmod, lm);
-      perCategory.set(a.category, cur);
+  const ads = deduplicateAds(rows.filter((ad) => validSlug(ad.slug)));
+  const counts = new Map<string, number>();
+  const increment = (key: string) => counts.set(key, (counts.get(key) || 0) + 1);
+  let standard = 0;
+  for (const ad of ads) {
+    increment(ad.category);
+    if (ad.location) {
+      increment(ad.location);
+      increment(ad.location + "/" + ad.category);
     }
-    if (a.location) {
-      const cur = perDistrict.get(a.location) || { count: 0, lastmod: null };
-      cur.count++;
-      cur.lastmod = maxDate(cur.lastmod, lm);
-      perDistrict.set(a.location, cur);
-    }
-    if (a.location && a.category) {
-      const k = `${a.location}|${a.category}`;
-      const cur = perCombo.get(k) || { count: 0, lastmod: null };
-      cur.count++;
-      cur.lastmod = maxDate(cur.lastmod, lm);
-      perCombo.set(k, cur);
+    const adult = Boolean(categoryByName(ad.category)?.adult);
+    if (isThin(ad) || getCanonicalBase(adult) !== MAIN_SITE_URL) continue;
+    const part = adult ? "adult" : "ads-" + (Math.floor(standard++ / 10000) + 1);
+    add(part, entry("/ad/" + encodeURIComponent(ad.slug!), ad.updated_at || ad.approved_at));
+  }
+  for (const district of API_DISTRICTS) {
+    if (counts.has(district)) add("districts", entry("/district/" + districtToSlug(district)));
+  }
+  for (const c of API_CATEGORIES) {
+    if (!counts.has(c.name) || getCanonicalBase(c.adult) !== MAIN_SITE_URL) continue;
+    const part = c.adult ? "adult" : "categories";
+    add(part, entry("/" + c.slug));
+    for (const district of API_DISTRICTS) {
+      if ((counts.get(district + "/" + c.name) || 0) >= MIN_LOCAL_LISTINGS) {
+        add(part, entry("/" + districtToSlug(district) + "/" + c.slug));
+      }
     }
   }
+  for (const b of blogs) {
+    if (!validSlug(b.slug)) continue;
+    if (!parts.has("blog")) add("blog", entry("/blog"));
+    add("blog", entry("/blog/" + encodeURIComponent(b.slug), b.updated_at || b.created_at));
+  }
+  for (const base of ["adult", "blog"]) {
+    const items = parts.get(base);
+    if (!items || items.length <= 10000) continue;
+    parts.set(base, items.slice(0, 10000));
+    for (let i = 10000; i < items.length; i += 10000) {
+      parts.set(base + "-" + (i / 10000 + 1), items.slice(i, i + 10000));
+    }
+  }
+  return parts;
+}
 
+export function serializeSitemap(type: string, parts: Map<string, string[]>) {
   if (type === "index") {
-    const adChunks = Math.max(1, Math.ceil(nonAdultAds.length / MAX_URLS_PER_FILE));
-    const files = [
-      "static",
-      "categories",
-      "districts",
-      ...Array.from({ length: adChunks }, (_, i) => `ads-${i + 1}`),
-      "blog",
-      "adult",
-    ];
-    let xml = `<?xml version="1.0" encoding="UTF-8"?>\n<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n`;
-    for (const f of files) {
-      xml += `  <sitemap><loc>${MAIN_SITE_URL}/sitemaps/${f}.xml</loc></sitemap>\n`;
-    }
-    xml += `</sitemapindex>\n`;
-    return { status: 200, xml };
+    const index = Array.from(parts.keys(), (part) =>
+      `  <sitemap><loc>${MAIN_SITE_URL}/sitemaps/${part}.xml</loc></sitemap>\n`);
+    return { status: 200, xml: xmlStart + "<sitemapindex " + xmlns + ">\n" + index.join("") + "</sitemapindex>\n" };
   }
+  const records = parts.get(type);
+  return records ? { status: 200, xml: urlset(records) } : missing;
+}
 
-  if (type === "static") {
-    let body = "";
-    body += urlTag(`${MAIN_SITE_URL}/`, latestAdDate);
-    body += urlTag(`${MAIN_SITE_URL}/about`);
-    body += urlTag(`${MAIN_SITE_URL}/contact`);
-    body += urlTag(`${MAIN_SITE_URL}/safety-tips`);
-    body += urlTag(`${MAIN_SITE_URL}/posting-rules`);
-    body += urlTag(`${MAIN_SITE_URL}/terms`);
-    body += urlTag(`${MAIN_SITE_URL}/privacy`);
-    return { status: 200, xml: wrapUrlset(body) };
+export async function buildSitemapXml(type: string) {
+  if (!/^(index|static|categories|districts|ads-[1-9]\d*|(?:blog|adult)(?:-[1-9]\d*)?)$/.test(type)) return missing;
+  try {
+    const [ads, blogs] = await Promise.all([
+      fetchAll<Ad>("ads?select=slug,title,category,location,description,image_url,contact_phone,updated_at,approved_at" +
+        "&status=eq.approved&slug=not.is.null&order=approved_at.desc.nullslast,id.asc"),
+      fetchAll<Post>("blog_posts?select=slug,updated_at,created_at&order=created_at.desc,id.asc"),
+    ]);
+    return serializeSitemap(type, sitemapParts(ads, blogs));
+  } catch {
+    return { status: 503, xml: xmlStart + "<error>Catalog temporarily unavailable</error>" };
   }
-
-  if (type === "categories") {
-    let body = "";
-    for (const cat of API_CATEGORIES.filter((c) => !c.adult)) {
-      const info = perCategory.get(cat.name);
-      if (!info || info.count === 0) continue;
-      body += urlTag(`${MAIN_SITE_URL}/${cat.slug}`, info.lastmod);
-      for (const d of API_DISTRICTS) {
-        const combo = perCombo.get(`${d}|${cat.name}`);
-        if (combo && combo.count >= MIN_COMBO_ADS_FOR_INDEX) {
-          body += urlTag(`${MAIN_SITE_URL}/${districtToSlug(d)}/${cat.slug}`, combo.lastmod);
-        }
-      }
-    }
-    return { status: 200, xml: wrapUrlset(body) };
-  }
-
-  if (type === "districts") {
-    let body = "";
-    for (const d of API_DISTRICTS) {
-      const info = perDistrict.get(d);
-      if (!info || info.count === 0) continue;
-      body += urlTag(`${MAIN_SITE_URL}/district/${districtToSlug(d)}`, info.lastmod);
-    }
-    return { status: 200, xml: wrapUrlset(body) };
-  }
-
-  if (type === "blog") {
-    let body = "";
-    let latestBlog: string | null = null;
-    for (const b of blogs) {
-      latestBlog = maxDate(latestBlog, toIsoDate(b.updated_at || b.created_at));
-    }
-    body += urlTag(`${MAIN_SITE_URL}/blog`, latestBlog);
-    for (const b of blogs) {
-      if (!b.slug) continue;
-      body += urlTag(`${MAIN_SITE_URL}/blog/${b.slug}`, toIsoDate(b.updated_at || b.created_at));
-    }
-    return { status: 200, xml: wrapUrlset(body) };
-  }
-
-  if (type === "adult") {
-    const adultBase = getCanonicalBase(true);
-    let body = "";
-    for (const cat of API_CATEGORIES.filter((c) => c.adult)) {
-      const info = perCategory.get(cat.name);
-      if (!info || info.count === 0) continue;
-      body += urlTag(`${adultBase}/${cat.slug}`, info.lastmod);
-      for (const d of API_DISTRICTS) {
-        const combo = perCombo.get(`${d}|${cat.name}`);
-        if (combo && combo.count >= MIN_COMBO_ADS_FOR_INDEX) {
-          body += urlTag(`${adultBase}/${districtToSlug(d)}/${cat.slug}`, combo.lastmod);
-        }
-      }
-    }
-    for (const a of adultAds.slice(0, MAX_URLS_PER_FILE)) {
-      body += urlTag(`${adultBase}/ad/${a.slug}`, toIsoDate(a.updated_at || a.approved_at));
-    }
-    return { status: 200, xml: wrapUrlset(body) };
-  }
-
-  const adsMatch = /^ads-(\d+)$/.exec(type);
-  if (adsMatch) {
-    const pageIdx = Math.max(1, parseInt(adsMatch[1], 10)) - 1;
-    const slice = nonAdultAds.slice(pageIdx * MAX_URLS_PER_FILE, (pageIdx + 1) * MAX_URLS_PER_FILE);
-    let body = "";
-    for (const a of slice) {
-      body += urlTag(`${MAIN_SITE_URL}/ad/${a.slug}`, toIsoDate(a.updated_at || a.approved_at));
-    }
-    return { status: 200, xml: wrapUrlset(body) };
-  }
-
-  return { status: 404, xml: `<?xml version="1.0" encoding="UTF-8"?><error>Unknown sitemap</error>` };
 }
 
 export default async function handler(req: any, res: any) {
-  const type = String(req.query?.type || "index").replace(/\.xml$/i, "");
-  const { status, xml } = await buildSitemapXml(type);
+  const { status, xml } = await buildSitemapXml(String(req.query?.type || "index").replace(/\.xml$/i, ""));
   res.statusCode = status;
   res.setHeader("Content-Type", "application/xml; charset=utf-8");
-  // Approval changes must be visible on the next request, not after a CDN cache expires.
   res.setHeader("Cache-Control", "no-store, max-age=0");
   res.setHeader("CDN-Cache-Control", "no-store");
   res.setHeader("Vercel-CDN-Cache-Control", "no-store");
+  if (status === 503) res.setHeader("Retry-After", "120");
   res.end(xml);
 }

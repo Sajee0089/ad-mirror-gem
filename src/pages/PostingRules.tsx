@@ -1,3 +1,4 @@
+import { staticPages } from "@/lib/searchPages";
 import { Link } from "react-router-dom";
 import Navbar from "@/components/Navbar";
 import PageSeo from "@/components/PageSeo";
@@ -18,8 +19,7 @@ export default function PostingRules() {
   return (
     <div className="min-h-screen bg-background">
       <PageSeo
-        title="Posting Rules & Moderation Guidelines | Ads SL"
-        description="Read the Ads SL posting rules before publishing a free classified ad in Sri Lanka. Clear title, genuine photos, 18+ compliance, and zero spam."
+        {...staticPages["/posting-rules"]}
         canonical={canonical}
         schema={breadcrumbJsonLd}
       />

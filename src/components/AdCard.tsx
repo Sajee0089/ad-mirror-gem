@@ -61,6 +61,9 @@ const AdCard = ({ ad, onClick, isAdmin, onDelete }: { ad: AdType; onClick?: () =
             alt={ad.title}
             className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
             loading="lazy"
+            decoding="async"
+            width={176}
+            height={176}
           />
         </div>
         <div className="flex-1 p-2 sm:p-3 relative min-w-0">

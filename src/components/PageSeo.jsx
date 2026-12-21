@@ -1,14 +1,12 @@
 // src/components/PageSeo.jsx
 import { Helmet } from 'react-helmet-async';
-import { useHreflang } from '../hooks/useHreflang';
-
-const DEFAULT_OG_IMAGE = 'https://www.ads-sl.com/logo.png';
+import { DEFAULT_IMAGE, INDEX_ROBOTS } from '@/lib/searchPages';
 
 export default function PageSeo({
   title,
   description,
   canonical,
-  ogImage = DEFAULT_OG_IMAGE,
+  ogImage = DEFAULT_IMAGE,
   ogType = 'website',
   noIndex = false,
   isAdult = false,
@@ -20,9 +18,6 @@ export default function PageSeo({
     .replace('http://', 'https://')
     .replace('https://ads-sl.com/', 'https://www.ads-sl.com/')
     .replace('https://ads-sl.com', 'https://www.ads-sl.com');
-
-  // Self-referencing hreflang — no group, no reciprocal needed
-  const hreflangLinks = useHreflang(safeCanonical);
 
   const schemaList = Array.isArray(schemas)
     ? schemas.filter(Boolean)
@@ -41,20 +36,10 @@ export default function PageSeo({
         content={
           noIndex
             ? 'noindex, follow'
-            : 'index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1'
+            : INDEX_ROBOTS
         }
       />
       {isAdult && <meta name="rating" content="adult" />}
-
-      {/* Hreflang — self-referencing per page, no cross-page group */}
-      {hreflangLinks.map((link) => (
-        <link
-          key={link.hreflang}
-          rel={link.rel}
-          hreflang={link.hreflang}
-          href={link.href}
-        />
-      ))}
 
       {/* Open Graph */}
       <meta property="og:title" content={title} />
@@ -64,7 +49,6 @@ export default function PageSeo({
       <meta property="og:image" content={ogImage} />
       <meta property="og:site_name" content="Ads SL" />
       <meta property="og:locale" content="en_LK" />
-      <meta property="og:locale:alternate" content="si_LK" />
 
       {/* Twitter */}
       <meta name="twitter:card" content="summary_large_image" />
@@ -75,7 +59,7 @@ export default function PageSeo({
       {/* JSON-LD Schemas */}
       {schemaList.map((item, idx) => (
         <script key={idx} type="application/ld+json">
-          {JSON.stringify(item)}
+          {JSON.stringify(item).replace(/</g, "\\u003c")}
         </script>
       ))}
     </Helmet>

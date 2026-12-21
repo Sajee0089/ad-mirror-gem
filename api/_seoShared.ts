@@ -1,135 +1,89 @@
-export const MAIN_SITE_URL = "https://www.ads-sl.com";
-export const ADS_PER_PAGE = 24;
-export const MIN_COMBO_ADS_FOR_INDEX = 3;
-export const THIN_AD_DESC_LEN = 40;
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { CATEGORIES, MAIN_SITE_URL } from "../src/config/catalog.js";
+import { districts } from "../src/data/districts.js";
+import { districtSlug, isThin, MIN_LOCAL_LISTINGS } from "../src/lib/searchPages.js";
 
-export interface ApiCategory {
-  name: string;
-  slug: string;
-  adult: boolean;
+export { CATEGORIES as API_CATEGORIES, MAIN_SITE_URL, districts as API_DISTRICTS,
+  districtSlug as districtToSlug, isThin as isThinAdRow, MIN_LOCAL_LISTINGS as MIN_COMBO_ADS_FOR_INDEX };
+export const districtFromSlug = (slug: string) => districts.find((d) => districtSlug(d) === slug);
+export const categoryFromSlug = (slug: string) => CATEGORIES.find((c) => c.slug === slug);
+export const categoryByName = (name?: string | null) => CATEGORIES.find((c) => c.name === name);
+
+type PublicSettings = { url?: string; anonKey?: string; adultBase?: string };
+let bundled: PublicSettings | undefined;
+function buildSettings(): PublicSettings {
+  if (!bundled) {
+    try {
+      bundled = JSON.parse(readFileSync(join(process.cwd(), "seo-runtime", "public.json"), "utf8"));
+    } catch { return {}; }
+  }
+  return bundled || {};
 }
 
-export const API_CATEGORIES: ApiCategory[] = [
-  { name: "Spa", slug: "spa-ads", adult: false },
-  { name: "Live Cam", slug: "live-cam-ads", adult: true },
-  { name: "Girls Personal", slug: "girls-personal-ads", adult: true },
-  { name: "Boys Personal", slug: "boys-personal-ads", adult: true },
-  { name: "Shemale Personal", slug: "shemale-personal-ads", adult: true },
-  { name: "Marriage Proposals", slug: "marriage-proposals", adult: false },
-  { name: "Rooms", slug: "rooms-ads", adult: false },
-  { name: "Toys & Accessories", slug: "toys-accessories-ads", adult: true },
-];
-
-export const API_DISTRICTS: string[] = [
-  "Colombo", "Gampaha", "Kalutara", "Kandy", "Matale", "Nuwara Eliya",
-  "Galle", "Matara", "Hambantota", "Jaffna", "Kilinochchi", "Mannar",
-  "Mullaitivu", "Vavuniya", "Batticaloa", "Ampara", "Trincomalee",
-  "Kurunegala", "Puttalam", "Anuradhapura", "Polonnaruwa", "Badulla",
-  "Monaragala", "Ratnapura", "Kegalle",
-];
-
-export const districtToSlug = (d: string) => d.toLowerCase().replace(/\s+/g, "-");
-export const districtFromSlug = (slug: string) =>
-  API_DISTRICTS.find((d) => districtToSlug(d) === slug.toLowerCase()) || null;
-export const categoryFromSlug = (slug: string) =>
-  API_CATEGORIES.find((c) => c.slug === slug.toLowerCase()) || null;
-export const categoryByName = (name?: string | null) =>
-  API_CATEGORIES.find((c) => c.name === name) || null;
-
-export function getAdultBaseUrl(): string | null {
-  const raw = process.env.VITE_ADULT_BASE_URL || process.env.ADULT_BASE_URL || "";
-  const clean = raw.trim().replace(/\/+$/, "");
-  return clean || null;
+export function getCanonicalBase(adult: boolean): string {
+  const raw = process.env.VITE_ADULT_BASE_URL || process.env.ADULT_BASE_URL || buildSettings().adultBase;
+  return adult && raw?.trim() ? raw.trim().replace(/\/+$/, "") : MAIN_SITE_URL;
 }
 
-export function getCanonicalBase(isAdult: boolean): string {
-  return isAdult ? getAdultBaseUrl() || MAIN_SITE_URL : MAIN_SITE_URL;
-}
-
-export function getSupabaseConfig(): { url: string; anonKey: string } | null {
-  const url = (process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || "").trim().replace(/\/+$/, "");
-  const anonKey = (process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_PUBLISHABLE_KEY || "").trim();
-  if (!url || !anonKey) return null;
-  return { url, anonKey };
-}
-
-export async function fetchSupabase<T = any>(restPath: string): Promise<T[]> {
-  const cfg = getSupabaseConfig();
-  if (!cfg) return [];
+// Use the anonymous Data API only. Never send a visitor session or a privileged key.
+export async function fetchSupabase<T>(restPath: string): Promise<T[]> {
+  const runtimeUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
+  const runtimeKey = process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_PUBLISHABLE_KEY;
+  const cfg = buildSettings();
+  const url = (runtimeUrl || cfg.url || "").trim().replace(/\/+$/, "");
+  const key = (runtimeKey || (runtimeUrl && url !== cfg.url ? "" : cfg.anonKey) || "").trim();
+  if (!url || !key || key.startsWith("sb_secret_")) throw new Error("Missing public catalog configuration");
+  const headers: Record<string, string> = { apikey: key, Accept: "application/json" };
+  if (!key.startsWith("sb_publishable_")) headers.Authorization = "Bearer " + key;
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 8000);
+  const timer = setTimeout(() => controller.abort(), 6000);
   try {
-    const res = await fetch(`${cfg.url}/rest/v1/${restPath}`, {
-      headers: {
-        apikey: cfg.anonKey,
-        Authorization: `Bearer ${cfg.anonKey}`,
-        Accept: "application/json",
-      },
-      signal: controller.signal,
-    });
-    if (!res.ok) return [];
+    const res = await fetch(url + "/rest/v1/" + restPath, { headers, signal: controller.signal });
+    if (!res.ok) throw new Error("Public catalog unavailable (" + res.status + ")");
     const data = await res.json();
-    return Array.isArray(data) ? data : [];
-  } catch {
-    return [];
+    if (!Array.isArray(data)) throw new Error("Invalid catalog response");
+    return data;
   } finally {
     clearTimeout(timer);
   }
 }
 
+// PostgREST can cap a response even when a higher limit is requested.
+export async function fetchAll<T>(query: string): Promise<T[]> {
+  const batchSize = 500;
+  const rows: T[] = [];
+  for (;;) {
+    const batch = await fetchSupabase<T>(query + "&limit=" + batchSize + "&offset=" + rows.length);
+    rows.push(...batch);
+    if (batch.length < batchSize) return rows;
+  }
+}
+
 export function escapeHtml(str = ""): string {
-  return String(str)
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
+  return String(str).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 }
-
-export function escapeXml(str = ""): string {
-  return escapeHtml(str);
-}
-
-export function truncate(str: string, max: number): string {
-  const clean = String(str || "").replace(/\s+/g, " ").trim();
-  if (clean.length <= max) return clean;
-  const cut = clean.slice(0, max - 1);
-  const sp = cut.lastIndexOf(" ");
-  return `${(sp > max * 0.6 ? cut.slice(0, sp) : cut).trim()}…`;
-}
-
-export function isThinAdRow(ad: { description?: string | null; image_url?: string | null }): boolean {
-  return (ad.description || "").trim().length < THIN_AD_DESC_LEN || !(ad.image_url || "").trim();
-}
+export const escapeXml = escapeHtml;
 
 export function deduplicateAds<T extends {
-  slug?: string | null;
-  title?: string | null;
-  contact_phone?: string | null;
+  slug?: string | null; title?: string | null; contact_phone?: string | null;
+  category?: string | null; location?: string | null; description?: string | null;
 }>(ads: T[]): T[] {
   const seen = new Set<string>();
   return ads.filter((ad) => {
     const title = (ad.title || "").toLowerCase().replace(/\s+/g, " ").trim();
     const phone = (ad.contact_phone || "").replace(/\D/g, "");
     if (!title || !phone) return true;
-    const key = `${title}|${phone}`;
+    const key = JSON.stringify([title, phone, ad.category, ad.location, ad.description?.trim()]);
     if (seen.has(key)) return false;
     seen.add(key);
     return true;
   });
 }
 
-export function extractValidPrice(text?: string | null): number | null {
-  if (!text) return null;
-  const m = text.match(/\b(?:Rs\.?|LKR|SLR)\s*([1-9][0-9]{2,7}(?:,[0-9]{3})*)\b/i);
-  if (!m?.[1]) return null;
-  const n = Number(m[1].replace(/,/g, ""));
-  return Number.isFinite(n) && n >= 100 && n <= 500000000 ? n : null;
-}
-
 export function toIsoDate(iso?: string | null): string | null {
   if (!iso) return null;
   const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return null;
-  return d.toISOString().split("T")[0];
+  return Number.isNaN(d.getTime()) ? null : d.toISOString().split("T")[0];
 }

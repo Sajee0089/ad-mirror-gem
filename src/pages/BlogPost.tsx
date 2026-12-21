@@ -1,12 +1,12 @@
 import { useEffect, useState } from "react";
 import { useParams, Link } from "react-router-dom";
 import { Helmet } from "react-helmet-async";
+import PageSeo from "@/components/PageSeo";
+import { blogMeta } from "@/lib/searchPages";
 import Navbar from "@/components/Navbar";
-import { supabase } from "@/integrations/supabase/client";
 import { publicSupabase } from "@/lib/publicSupabase";
 import { Button } from "@/components/ui/button";
 import { ArrowLeft, Calendar, User } from "lucide-react";
-import { SITE_URL } from "@/lib/seo";
 
 type BlogPostType = {
   id: string;
@@ -24,19 +24,30 @@ const BlogPost = () => {
   const { slug } = useParams<{ slug: string }>();
   const [post, setPost] = useState<BlogPostType | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
 
   useEffect(() => {
+    let cancelled = false;
+    setLoadFailed(false);
+    setLoading(true);
     const fetchPost = async () => {
       if (!slug) return;
-      const { data } = await publicSupabase
+      const { data, error } = await publicSupabase
         .from("blog_posts")
         .select("*")
         .eq("slug", slug)
         .maybeSingle();
+      if (cancelled) return;
+      if (error) {
+        setLoadFailed(true);
+        setLoading(false);
+        return;
+      }
       setPost(data);
       setLoading(false);
     };
     fetchPost();
+    return () => { cancelled = true; };
   }, [slug]);
 
   if (loading) {
@@ -50,13 +61,26 @@ const BlogPost = () => {
     );
   }
 
+  if (loadFailed) {
+    return (
+      <div className="min-h-screen bg-background">
+        <Navbar />
+        <p className="py-12 text-center" role="alert">
+          Could not load this post.{" "}
+          <button className="underline" onClick={() => window.location.reload()}>Try again</button>
+        </p>
+      </div>
+    );
+  }
+
   if (!post) {
     return (
       <div className="min-h-screen bg-background">
         <Navbar />
         <div className="text-center py-20">
+          <Helmet><title>Blog Post Not Found | Ads SL</title><meta name="robots" content="noindex, follow" /></Helmet>
           <h1 className="text-2xl font-bold text-foreground mb-4">Blog Post Not Found</h1>
-          <Link to="/blogs">
+          <Link to="/blog">
             <Button variant="outline">Back to Blog</Button>
           </Link>
         </div>
@@ -64,46 +88,9 @@ const BlogPost = () => {
     );
   }
 
-  const metaTitle = `${post.title} | Ads SL Blog`;
-  const metaDescription = post.excerpt || post.content.substring(0, 155) + "...";
-  const canonicalUrl = `${SITE_URL}/blog/${post.slug}`;
-  const publishDate = new Date(post.created_at).toISOString();
-  const modifiedDate = new Date(post.updated_at).toISOString();
-
-  const jsonLd = {
-    "@context": "https://schema.org",
-    "@type": "BlogPosting",
-    headline: post.title,
-    description: metaDescription,
-    image: post.image_url || `${SITE_URL}/logo.png`,
-    author: { "@type": "Person", name: post.author },
-    publisher: {
-      "@type": "Organization",
-      name: "Ads SL",
-      logo: { "@type": "ImageObject", url: `${SITE_URL}/logo.png` },
-    },
-    datePublished: publishDate,
-    dateModified: modifiedDate,
-    mainEntityOfPage: { "@type": "WebPage", "@id": canonicalUrl },
-    url: canonicalUrl,
-  };
-
   return (
     <div className="min-h-screen bg-background">
-      <Helmet>
-        <title>{metaTitle}</title>
-        <meta name="description" content={metaDescription} />
-        <link rel="canonical" href={canonicalUrl} />
-        <meta property="og:type" content="article" />
-        <meta property="og:title" content={metaTitle} />
-        <meta property="og:description" content={metaDescription} />
-        <meta property="og:url" content={canonicalUrl} />
-        {post.image_url && <meta property="og:image" content={post.image_url} />}
-        <meta property="article:published_time" content={publishDate} />
-        <meta property="article:modified_time" content={modifiedDate} />
-        <meta property="article:author" content={post.author} />
-        <script type="application/ld+json">{JSON.stringify(jsonLd)}</script>
-      </Helmet>
+      <PageSeo {...blogMeta(post)} />
 
       <Navbar />
 
@@ -112,12 +99,12 @@ const BlogPost = () => {
         <nav className="flex items-center gap-2 text-sm text-muted-foreground mb-6">
           <Link to="/" className="hover:text-primary transition-colors">Home</Link>
           <span>/</span>
-          <Link to="/blogs" className="hover:text-primary transition-colors">Blog</Link>
+          <Link to="/blog" className="hover:text-primary transition-colors">Blog</Link>
           <span>/</span>
           <span className="text-foreground truncate max-w-[200px]">{post.title}</span>
         </nav>
 
-        <Link to="/blogs">
+        <Link to="/blog">
           <Button variant="ghost" size="sm" className="gap-1 mb-4">
             <ArrowLeft className="w-4 h-4" /> Back to Blog
           </Button>
@@ -153,6 +140,11 @@ const BlogPost = () => {
         <div className="prose prose-sm max-w-none text-foreground leading-relaxed whitespace-pre-wrap">
           {post.content}
         </div>
+        <nav className="mt-8 flex flex-wrap gap-4 text-sm text-primary" aria-label="More on Ads SL">
+          <Link to="/">Browse latest ads</Link>
+          <Link to="/posting-rules">Posting rules</Link>
+          <Link to="/safety-tips">Safety tips</Link>
+        </nav>
       </article>
     </div>
   );
