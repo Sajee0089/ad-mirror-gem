@@ -37,6 +37,7 @@ describe("blog publishing", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Write a Post" }));
     fireEvent.change(screen.getByPlaceholderText("Blog post title..."), { target: { value: " A useful blog title " } });
     fireEvent.change(screen.getByPlaceholderText("Write your blog post..."), { target: { value: " Blog content " } });
+    fireEvent.change(screen.getByLabelText("Meta Description"), { target: { value: " A concise search description " } });
     if (withImage) {
       const input = document.querySelector('input[type="file"]') as HTMLInputElement;
       fireEvent.change(input, { target: { files: [new File(["image"], "cover.png", { type: "image/png" })] } });
@@ -47,6 +48,8 @@ describe("blog publishing", () => {
     expect(Object.keys(payload).sort()).toEqual(["title", "slug", "excerpt", "content", "author", "image_url"].sort());
     expect(payload.title).toBe("A useful blog title");
     expect(payload.content).toBe("Blog content");
+    expect(payload.excerpt).toBe("A concise search description");
+    expect(payload).not.toHaveProperty("user_id");
     expect(payload.slug).toMatch(/^a-useful-blog-title-[a-f0-9-]{36}$/);
     expect(payload.image_url).toBe(withImage ? "https://example.com/cover.png" : null);
     if (withImage) expect(mocks.upload.mock.calls[0][0]).toMatch(/^admin-id\/blog-\d+\.png$/);

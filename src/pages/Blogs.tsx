@@ -269,10 +269,20 @@ const Blogs = () => {
               <label className="text-sm font-medium text-foreground mb-1 block">Author</label>
               <Input placeholder="Your name..." value={newAuthor} onChange={(e) => setNewAuthor(e.target.value)} />
             </div>
-            <div>
-              <label className="text-sm font-medium text-foreground mb-1 block">Excerpt</label>
-              <Input placeholder="Short summary for SEO..." value={newExcerpt} onChange={(e) => setNewExcerpt(e.target.value)} />
-            </div>
+            <fieldset className="space-y-1">
+              <label htmlFor="blog-meta-description" className="text-sm font-medium text-foreground mb-1 block">Meta Description</label>
+              <Textarea
+                id="blog-meta-description"
+                placeholder="Write a short search description (up to 155 characters)..."
+                rows={3}
+                maxLength={155}
+                value={newExcerpt}
+                onChange={(e) => setNewExcerpt(e.target.value)}
+              />
+              <p className="text-xs text-muted-foreground">
+                This appears in Google search results and on the blog card. {newExcerpt.length}/155 characters.
+              </p>
+            </fieldset>
             <div>
               <label className="text-sm font-medium text-foreground mb-1 block">Cover Image</label>
               <input type="file" accept="image/*" ref={fileInputRef} onChange={handleImageSelect} className="hidden" />
