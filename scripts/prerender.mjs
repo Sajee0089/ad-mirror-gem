@@ -44,12 +44,14 @@ if (vercel) {
     const paths = new Set(["/", "/blog", ...Object.keys(staticPages)]);
     const snapshot = await loadSnapshot();
     for (const c of CATEGORIES) paths.add("/" + c.slug);
-    for (const d of districts) paths.add("/district/" + districtSlug(d));
     for (const ad of snapshot.ads) {
       if (!validSlug(ad.slug)) continue;
       paths.add("/ad/" + encodeURIComponent(ad.slug));
+      // Static files always return 200. Only emit location pages with public listings.
+      if (!districts.includes(ad.location)) continue;
+      paths.add("/district/" + districtSlug(ad.location));
       const cat = CATEGORIES.find((c) => c.name === ad.category);
-      if (cat && districts.includes(ad.location)) paths.add("/" + districtSlug(ad.location) + "/" + cat.slug);
+      if (cat) paths.add("/" + districtSlug(ad.location) + "/" + cat.slug);
     }
     for (const article of snapshot.blogs) {
       if (validSlug(article.slug)) paths.add("/blog/" + encodeURIComponent(article.slug));
