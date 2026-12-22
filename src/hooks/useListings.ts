@@ -16,7 +16,7 @@ export function useListings(category: string | null, district: string | null) {
       const rows: Row[] = [];
       for (;;) {
         let query = publicSupabase.from("ads")
-          .select("id, title, description, image_url, additional_image_urls, badge, cashback, category, created_at, approved_at, view_count, favorite_count, contact_phone, location, verified_member, slug")
+          .select("id, title, description, image_url, additional_image_urls, badge, cashback, category, created_at, approved_at, view_count, favorite_count, contact_phone, contact_whatsapp, location, verified_member, slug")
           .eq("status", "approved").not("slug", "is", null)
           .order("approved_at", { ascending: false, nullsFirst: false }).order("id");
         if (category) query = query.eq("category", category);

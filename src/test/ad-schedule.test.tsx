@@ -62,6 +62,23 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 
 describe("Sri Lanka scheduling", () => {
+  it("lets an admin correct an incomplete number without changing the publication status", async () => {
+    mocks.ads = [{ ...pending, status: "approved", contact_phone: "123", contact_whatsapp: null }];
+    show();
+    await click(/Approved \(1\)/);
+    await click("Fix incomplete phone number");
+    await click("Save numbers");
+    expect(mocks.write).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText(/Phone Number for Calls/), {target: {value: "0110000001"}});
+    fireEvent.change(screen.getByLabelText(/WhatsApp Number/), {target: {value: "0770000002"}});
+    await click("Save numbers");
+    expect(mocks.write).toHaveBeenCalledWith(
+      {contact_phone: "0110000001", contact_whatsapp: "+94770000002"},
+      {id: pending.id, status: "approved", contact_phone: "123", updated_at: pending.updated_at},
+    );
+    expect(screen.queryByRole("button", {name: "Fix incomplete phone number"})).toBeNull();
+  });
+
   it("uses the same wall time across device zones, including midnight", () => {
     expect(scheduleInstant("2032-01-01T00:05")).toBe("2031-12-31T18:35:00.000Z");
     expect(scheduleInput("2031-12-31T18:35:00Z")).toBe("2032-01-01T00:05");
@@ -71,8 +88,10 @@ describe("Sri Lanka scheduling", () => {
   });
 
   it("saves, shows and reschedules the same item with its badge and guarantee", async () => {
+    mocks.ads = [{ ...pending, contact_phone: "0110000001", contact_whatsapp: "+94770000002" }];
     show();
     await click("Approve");
+    expect(screen.getByText(/Call 0110000001/).textContent).toContain("+94770000002");
     fireEvent.click(screen.getByLabelText("Money Back Guaranteed"));
     chooseTime("2099-02-10T17:00");
     await click("Schedule");
@@ -96,6 +115,7 @@ describe("Sri Lanka scheduling", () => {
     await click("Approve Now");
     await waitFor(() => expect(mocks.success).toHaveBeenCalledWith("Ad approved"));
     expect(mocks.write.mock.calls[2][0]).toMatchObject({status:"approved",scheduled_at:null});
+    expect(mocks.ads[0]).toMatchObject({contact_phone: "0110000001", contact_whatsapp: "+94770000002"});
     expect(screen.getByRole("button",{name:/Scheduled \(0\)/})).toBeTruthy();
   });
 

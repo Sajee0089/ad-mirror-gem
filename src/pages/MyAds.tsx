@@ -1,4 +1,6 @@
 import { useScheduleRefresh } from "@/hooks/useScheduleRefresh";
+import AdContactFields from "@/components/AdContactFields";
+import { contactForSubmit, emptyContact } from "@/lib/adContact";
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
@@ -24,6 +26,8 @@ type Ad = {
   title: string;
   description: string;
   category: string;
+  contact_phone: string;
+  contact_whatsapp: string | null;
   image_url: string | null;
   status: string;
   rejection_reason: string | null;
@@ -31,7 +35,7 @@ type Ad = {
   created_at: string;
 };
 
-const statusConfig: Record<string, { label: string; icon: any; variant: "default" | "secondary" | "destructive" | "outline" }> = {
+const statusConfig: Record<string, { label: string; icon: typeof Clock; variant: "default" | "secondary" | "destructive" | "outline" }> = {
   pending: { label: "Pending", icon: Clock, variant: "secondary" },
   scheduled: { label: "Scheduled", icon: Clock, variant: "secondary" },
   approved: { label: "Approved", icon: CheckCircle, variant: "default" },
@@ -45,6 +49,7 @@ const MyAds = () => {
   const [editTitle, setEditTitle] = useState("");
   const [editDescription, setEditDescription] = useState("");
   const [editCategory, setEditCategory] = useState("");
+  const [editContact, setEditContact] = useState(emptyContact);
   const [saving, setSaving] = useState(false);
   const navigate = useNavigate();
 
@@ -66,7 +71,7 @@ const MyAds = () => {
     if (!silent) setLoading(true);
     const { data, error } = await supabase
       .from("ads")
-      .select("id, title, description, category, image_url, status, scheduled_at, rejection_reason, created_at")
+      .select("id, title, description, category, contact_phone, contact_whatsapp, image_url, status, scheduled_at, rejection_reason, created_at")
       .eq("user_id", uid)
       .order("created_at", { ascending: false });
     if (error) toast.error(error.message);
@@ -93,20 +98,31 @@ const MyAds = () => {
     setEditTitle(ad.title);
     setEditDescription(ad.description);
     setEditCategory(ad.category);
+    setEditContact({ phone: ad.contact_phone, whatsapp: ad.contact_whatsapp ?? "" });
   };
 
   const handleSaveEdit = async () => {
     if (!editAd) return;
+    const numbers = contactForSubmit(editContact);
+    if ("error" in numbers) {
+      toast.error(numbers.error);
+      return;
+    }
     setSaving(true);
-    const { error } = await supabase.from("ads").update({
+    const changes = {
       title: editTitle.trim(),
       description: editDescription.trim(),
       category: editCategory,
+      ...numbers,
       status: "pending", // re-submit for approval after edit
-    }).eq("id", editAd.id);
+      rejection_reason: null,
+    };
+    const { data, error } = await supabase.from("ads").update(changes)
+      .eq("id", editAd.id).eq("status", editAd.status).select("id").maybeSingle();
     if (error) toast.error(error.message);
+    else if (!data) toast.error("Could not save. Only pending and rejected ads can be edited. Please refresh My Ads.");
     else {
-      setAds((prev) => prev.map((a) => a.id === editAd.id ? { ...a, title: editTitle.trim(), description: editDescription.trim(), category: editCategory, status: "pending", rejection_reason: null } : a));
+      setAds((prev) => prev.map((a) => a.id === editAd.id ? { ...a, ...changes } : a));
       toast.success("Ad updated and resubmitted for approval");
       setEditAd(null);
     }
@@ -195,7 +211,7 @@ const MyAds = () => {
         )}
 
         <Dialog open={!!editAd} onOpenChange={(open) => !open && setEditAd(null)}>
-          <DialogContent>
+          <DialogContent className="max-h-[90vh] overflow-y-auto" aria-describedby={undefined}>
             <DialogHeader>
               <DialogTitle>Edit Ad</DialogTitle>
             </DialogHeader>
@@ -219,6 +235,7 @@ const MyAds = () => {
                 <Label>Description</Label>
                 <Textarea value={editDescription} onChange={(e) => setEditDescription(e.target.value)} maxLength={2000} rows={4} />
               </div>
+              <AdContactFields id="edit-phone" value={editContact} onChange={setEditContact} />
             </div>
             <DialogFooter>
               <Button variant="outline" onClick={() => setEditAd(null)}>Cancel</Button>

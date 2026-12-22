@@ -31,6 +31,7 @@ type DbAd = {
   view_count: number;
   favorite_count: number;
   contact_phone: string | null;
+  contact_whatsapp: string | null;
   location: string | null;
   verified_member: boolean;
   slug: string | null;
@@ -87,7 +88,7 @@ const Index = () => {
       let size = PAGE_SIZE;
       for (;;) {
         const { data, error } = await publicSupabase.from("ads")
-          .select("id, title, description, image_url, additional_image_urls, badge, cashback, category, created_at, approved_at, view_count, favorite_count, contact_phone, location, verified_member, slug")
+          .select("id, title, description, image_url, additional_image_urls, badge, cashback, category, created_at, approved_at, view_count, favorite_count, contact_phone, contact_whatsapp, location, verified_member, slug")
           .eq("status", "approved")
           .order("approved_at", { ascending: false, nullsFirst: false }).order("id")
           .range(all.length, all.length + size - 1);
@@ -139,7 +140,7 @@ const Index = () => {
   const fetchAds = async () => {
     const { data } = await publicSupabase
       .from("ads")
-      .select("id, title, description, image_url, additional_image_urls, badge, cashback, category, created_at, approved_at, view_count, favorite_count, contact_phone, location, verified_member, slug")
+      .select("id, title, description, image_url, additional_image_urls, badge, cashback, category, created_at, approved_at, view_count, favorite_count, contact_phone, contact_whatsapp, location, verified_member, slug")
       .eq("status", "approved")
       .order("approved_at", { ascending: false, nullsFirst: false });
     if (data) setDbAds(data);
@@ -170,6 +171,7 @@ const Index = () => {
     timeAgo: getTimeAgo(ad.approved_at || ad.created_at),
     category: ad.category,
     contact_phone: ad.contact_phone || undefined,
+    contact_whatsapp: ad.contact_whatsapp || undefined,
     additionalImages: ad.additional_image_urls || [],
     location: ad.location || undefined,
     verified_member: ad.verified_member || false,

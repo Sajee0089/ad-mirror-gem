@@ -51,6 +51,7 @@ const CategoryPage = () => {
     timeAgo: getTimeAgo(ad.approved_at || ad.created_at),
     category: ad.category,
     contact_phone: ad.contact_phone || undefined,
+    contact_whatsapp: ad.contact_whatsapp || undefined,
     additionalImages: ad.additional_image_urls || [],
     location: ad.location || undefined,
     verified_member: ad.verified_member,

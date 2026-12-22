@@ -1,7 +1,7 @@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Drawer, DrawerContent, DrawerHeader, DrawerTitle, DrawerDescription } from "@/components/ui/drawer";
-import { Eye, Phone, MessageCircle, Heart } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Eye, Heart } from "lucide-react";
+import AdContact from "@/components/AdContact";
 import { useIsMobile } from "@/hooks/use-mobile";
 import type { AdType } from "@/components/AdCard";
 import { supabase } from "@/integrations/supabase/client";
@@ -81,9 +81,6 @@ const AdDetailContent = ({ ad, onClose }: { ad: AdType; onClose: () => void }) =
     }
   };
 
-  // Use the ad's own contact_phone; no fallback to agent number
-  const phone = ad.contact_phone || null;
-
   return (
     <div className="space-y-4">
       {/* Main Image */}
@@ -156,33 +153,7 @@ const AdDetailContent = ({ ad, onClose }: { ad: AdType; onClose: () => void }) =
         <p className="text-sm text-muted-foreground leading-relaxed whitespace-pre-line">{ad.description}</p>
       </div>
 
-      {/* Contact - only show if ad has contact details */}
-      {phone ? (
-        <div className="border-t border-border pt-4">
-          <h3 className="font-semibold text-sm text-foreground mb-3">Contact</h3>
-          <div className="flex flex-col sm:flex-row gap-2">
-            <Button
-              className="flex-1 gap-2"
-              onClick={() => window.open(`https://wa.me/94${phone.replace(/^0/, '')}`, '_blank')}
-            >
-              <MessageCircle className="w-4 h-4" />
-              WhatsApp
-            </Button>
-            <Button
-              variant="outline"
-              className="flex-1 gap-2"
-              onClick={() => window.open(`tel:${phone}`, '_self')}
-            >
-              <Phone className="w-4 h-4" />
-              {phone}
-            </Button>
-          </div>
-        </div>
-      ) : (
-        <div className="border-t border-border pt-4">
-          <p className="text-sm text-muted-foreground italic">No contact details provided for this ad.</p>
-        </div>
-      )}
+      <AdContact ad={ad} modal />
     </div>
   );
 };

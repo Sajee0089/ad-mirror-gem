@@ -35,8 +35,9 @@ const SavedAds = () => {
 
       const { data, error } = await supabase
         .from("ad_favorites")
-        .select("ad_id, ads(id, title, description, image_url, additional_image_urls, badge, cashback, category, created_at, view_count, favorite_count, contact_phone, location)")
+        .select("ad_id, ads(id, title, description, image_url, additional_image_urls, badge, cashback, category, created_at, view_count, favorite_count, contact_phone, contact_whatsapp, location)")
         .eq("user_id", session.user.id)
+        .eq("ads.status", "approved")
         .order("created_at", { ascending: false });
 
       if (error) {
@@ -46,8 +47,8 @@ const SavedAds = () => {
       }
 
       const mapped: AdType[] = (data || [])
-        .filter((fav: any) => fav.ads)
-        .map((fav: any, idx: number) => {
+        .filter((fav) => fav.ads)
+        .map((fav, idx) => {
           const ad = fav.ads;
           return {
             id: 2000 + idx,
@@ -62,6 +63,7 @@ const SavedAds = () => {
             timeAgo: getTimeAgo(ad.created_at),
             category: ad.category,
             contact_phone: ad.contact_phone || undefined,
+            contact_whatsapp: ad.contact_whatsapp || undefined,
             additionalImages: ad.additional_image_urls || [],
             location: ad.location || undefined,
           };
