@@ -10,6 +10,7 @@ import AuthErrorBoundary from "./components/AuthErrorBoundary";
 import { initializeSession } from "./lib/sessionManager";
 import Index from "./pages/Index";
 import AdminRoute from "./components/AdminRoute";
+import AdPreview from "./components/AdPreview";
 
 const Auth = lazy(() => import("./pages/Auth"));
 const PostAd = lazy(() => import("./pages/PostAd"));
@@ -44,7 +45,7 @@ const App = () => {
         <Toaster />
         <Sonner />
         <BrowserRouter>
-          <Suspense fallback={<div className="p-6 text-center" role="status">Loading…</div>}>
+          <Suspense fallback={<AdPreview />}>
           <Routes>
             <Route path="/" element={<Index />} />
             <Route path="/auth" element={<Auth />} />

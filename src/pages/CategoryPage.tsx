@@ -128,8 +128,8 @@ const CategoryPage = () => {
               <p className="text-sm text-muted-foreground mb-3">Page {currentPage} of {totalPages}</p>
             )}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {adCards.map((ad) => (
-                <AdCard key={ad.dbId} ad={ad} />
+              {adCards.map((ad, i) => (
+                <AdCard key={ad.dbId} ad={ad} priority={i === 0} />
               ))}
             </div>
 

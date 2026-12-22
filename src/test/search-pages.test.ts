@@ -17,6 +17,98 @@ const read = (html: string) => new DOMParser().parseFromString(html, "text/html"
 afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 
 describe("public search pages", () => {
+  it("uses one homepage title and only advertises public categories and locations", async () => {
+    const ads = [
+      { ...ad, category: "Spa", slug: "spa-1" },
+      { ...ad, category: "Girls Personal", location: "Kandy", slug: "personal-1" },
+      { ...ad, status: "scheduled", location: "Jaffna" },
+    ];
+    const home = read((await renderRoute("/", shell, { ads, blogs: [] })).html);
+    expect(home.title).toBe("SL Ads | Free Classified Ads in Sri Lanka");
+    const description = home.querySelector('meta[name="description"]')?.getAttribute("content");
+    expect(description).toContain("personal ads and spa services");
+    expect(description).toContain("Colombo and Kandy");
+    expect(description).not.toMatch(/Jaffna|rooms for rent/i);
+    expect(home.querySelector('a[href="/district/kandy"]')?.textContent).toBe("Ads in Kandy");
+    expect(home.querySelector('a[href="/district/jaffna"]')).toBeNull();
+    expect(home.querySelector('a[href="/colombo/spa-ads"]')).toBeNull();
+    const empty = read((await renderRoute("/", shell, { ads: [], blogs: [] })).html);
+    expect(empty.querySelector('meta[name="description"]')?.getAttribute("content"))
+      .not.toMatch(/Kandy|spa services|personal ads/i);
+  });
+
+  it("only links local collections from home when distinct approved listings qualify", async () => {
+    const ads = Array.from({ length: 3 }, (_, i) => ({ ...ad, slug: "room-" + i, title: "Room " + i }));
+    const path = 'a[href="/colombo/rooms-ads"]';
+    const homepage = async (rows: typeof ads) => read((await renderRoute("/", shell, { ads: rows, blogs: [] })).html);
+    expect((await homepage(ads)).querySelector(path)?.textContent).toBe("Rooms for rent in Colombo");
+    expect((await homepage([ads[0], ads[1], { ...ads[1], slug: "duplicate" }])).querySelector(path)).toBeNull();
+    expect((await homepage([ads[0], ads[1], { ...ads[2], status: "pending" }])).querySelector(path)).toBeNull();
+  });
+
+  it("prioritizes only the first image on the requested page", async () => {
+    const ads = Array.from({ length: 16 }, (_, i) => ({ ...ad, title: "Room " + i, slug: "room-" + i,
+      image_url: "https://example.com/" + i + ".jpg?x=1&y=2" }));
+    for (const path of ["/", "/district/colombo", "/rooms-ads", "/?page=2"]) {
+      const doc = read((await renderRoute(path, shell, { ads, blogs: [] })).html);
+      const preloads = doc.querySelectorAll('link[rel="preload"][as="image"]');
+      expect(preloads).toHaveLength(1);
+      expect(preloads[0].getAttribute("href")).toBe(ads[path.includes("?page") ? 15 : 0].image_url);
+    }
+    for (const image_url of ["//external.test/x", 'https://test.invalid/" onload="x', "data:text/html,test"]) {
+      const doc = read((await renderRoute("/", shell, { ads: [{ ...ad, image_url }], blogs: [] })).html);
+      expect(doc.querySelector('link[as="image"]')).toBeNull();
+      expect(doc.querySelectorAll("[onload]")).toHaveLength(read(shell).querySelectorAll("[onload]").length);
+    }
+  });
+
+  it("expands approved ads with an early image, local date and concise metadata", async () => {
+    const item = { ...ad, approved_at: "2026-12-21T20:00:00Z",
+      title: "Room in Colombo", description: "Contact 077 123 4567 for check-in hours." };
+    const result = await renderRoute("/ad/" + ad.slug, shell, { ads: [item], blogs: [] });
+    const doc = read(result.html);
+    expect(doc.title).toBe("Room in Colombo | Ads SL");
+    expect(doc.querySelector('meta[name=description]')?.getAttribute("content")).not.toContain("077");
+    const image = doc.querySelector("main img");
+    expect(image?.getAttribute("src")).toBe(item.image_url);
+    expect(image?.getAttribute("fetchpriority")).toBe("high");
+    expect(doc.querySelector("time")?.textContent).toBe("22 Dec 2026");
+    expect(result.html).toContain('"datePublished":"2026-12-21T20:00:00.000Z"');
+    expect(result.html).not.toContain('"Product"');
+  });
+
+  it("does not insert invalid image URLs, HTML attributes or unapproved listings", async () => {
+    const row = { ...ad, image_url: 'javascript:alert(0)', title: 'test" onerror="test' };
+    const path = "/ad/" + row.slug;
+    const result = await renderRoute(path, shell, { ads: [row], blogs: [] });
+    expect(read(result.html).querySelector("main img, [onerror]")).toBeNull();
+    const unsafe = { ...row, image_url: 'https://example.com/main" onerror="test' };
+    const doc = read((await renderRoute(path, shell, { ads: [unsafe], blogs: [] })).html);
+    expect(doc.querySelector("[onerror]")).toBeNull();
+    expect(doc.querySelector("time")).toBeNull();
+    const hidden = await renderRoute(path, shell, { ads: [{ ...row, status: "pending" }], blogs: [] });
+    expect(hidden.status).toBe(404);
+    expect(read(hidden.html).querySelector("[data-ad-slug]")).toBeNull();
+  });
+
+  it("connects older ads without self-links, duplicates or changing feed order", async () => {
+    const ads = Array.from({ length: 9 }, (_, n) => ({ ...ad, title: "Room " + n, slug: "room-" + n }));
+    const counts = new Map<string, number>();
+    const snapshot = { ads, blogs: [] };
+    for (const item of ads) {
+      const doc = read((await renderRoute("/ad/" + item.slug, shell, snapshot)).html);
+      const links = Array.from(doc.querySelectorAll("[data-related] a"), x => x.getAttribute("href")!);
+      expect(new Set(links).size).toBe(4);
+      expect(links).not.toContain("/ad/" + item.slug);
+      for (const url of links) counts.set(url, (counts.get(url) || 0) + 1);
+    }
+    expect(counts.size).toBe(ads.length);
+    expect([...counts.values()].every(v => v === 4)).toBe(true);
+    const home = read((await renderRoute("/", shell, snapshot)).html);
+    expect(Array.from(home.querySelectorAll('a[href^="/ad/"]'), a => a.getAttribute("href")))
+      .toEqual(ads.map(a => "/ad/" + a.slug));
+  });
+
   it("resolves ad and blog details before district/category pairs", async () => {
     for (const [path, title] of [["/ad/room-in-colombo", ad.title], ["/blog/posting-guide", article.title]]) {
       const result = await renderRoute(path, shell, sample);

@@ -66,21 +66,7 @@ export function escapeHtml(str = ""): string {
 }
 export const escapeXml = escapeHtml;
 
-export function deduplicateAds<T extends {
-  slug?: string | null; title?: string | null; contact_phone?: string | null;
-  category?: string | null; location?: string | null; description?: string | null;
-}>(ads: T[]): T[] {
-  const seen = new Set<string>();
-  return ads.filter((ad) => {
-    const title = (ad.title || "").toLowerCase().replace(/\s+/g, " ").trim();
-    const phone = (ad.contact_phone || "").replace(/\D/g, "");
-    if (!title || !phone) return true;
-    const key = JSON.stringify([title, phone, ad.category, ad.location, ad.description?.trim()]);
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
-}
+export { deduplicateAds } from "../src/lib/searchPages.js";
 
 export function toIsoDate(iso?: string | null): string | null {
   if (!iso) return null;
