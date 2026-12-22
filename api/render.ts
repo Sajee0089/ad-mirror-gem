@@ -1,3 +1,4 @@
+import type { ServerResponse } from "node:http";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
@@ -7,8 +8,8 @@ import {
 } from "./_seoShared.js";
 import {
   adMeta, BLOG_DESCRIPTION, BLOG_TITLE, blogMeta, collectionSchemas, DEFAULT_IMAGE,
-  INDEX_ROBOTS, listingMeta, MIN_LOCAL_LISTINGS, PAGE_SIZE, pageFrom, pagePath, staticPages,
-  validSlug, truncate, type Listing,
+  homeBrowse, INDEX_ROBOTS, listingMeta, MIN_LOCAL_LISTINGS, PAGE_SIZE, pageFrom, pagePath, staticPages,
+  validSlug, truncate, publishedDate, relatedListings, type Listing,
 } from "../src/lib/searchPages.js";
 
 interface AdRow extends Listing {
@@ -23,11 +24,11 @@ interface BlogRow {
 interface Page {
   title: string; description: string; canonical: string; h1: string; intro: string;
   body?: string; noIndex?: boolean; ogImage?: string; ogType?: string; schemas?: object[];
-  isAdult?: boolean; status?: number;
+  isAdult?: boolean; status?: number; adPreview?: { slug: string; lead: string }; firstPhoto?: string;
 }
 type Snapshot = { ads: AdRow[]; blogs: BlogRow[] };
 
-const AD_QUERY = "ads?select=slug,title,description,category,location,image_url,contact_phone,status" +
+const AD_QUERY = "ads?select=slug,title,description,category,location,image_url,contact_phone,status,approved_at" +
   "&status=eq.approved&slug=not.is.null&order=approved_at.desc.nullslast,id.asc";
 const BLOG_QUERY = "blog_posts?select=slug,title,excerpt,content,image_url,author,updated_at,created_at";
 const blogList = () => fetchAll<BlogRow>(BLOG_QUERY + "&order=created_at.desc,id.asc");
@@ -40,6 +41,17 @@ export async function loadSnapshot(): Promise<Snapshot> {
 
 function anchor(path: string, label: string) {
   return `<a href="${esc(path)}">${esc(label)}</a>`;
+}
+
+function photoSource(url?: string | null) {
+  const src = url?.trim();
+  if (!src || /[\s"<>\\]/.test(src)) return;
+  if (src.startsWith("/") && !src.startsWith("//")) return src;
+  if (!/^https:\/\//i.test(src)) return;
+  try {
+    const parsed = new URL(src);
+    if (!parsed.username && !parsed.password) return src;
+  } catch { /* Ignore malformed image URLs. */ }
 }
 
 function adLinks(ads: AdRow[]) {
@@ -71,7 +83,12 @@ function missing(path: string, status = 404): Page {
     canonical: MAIN_SITE_URL + path, noIndex: true, body: anchor("/", "Browse current ads") };
 }
 
-function browseLinks(ads: AdRow[], category: string | null, district: string | null) {
+function browseLinks(ads: AdRow[], category: string | null, district: string | null, home?: ReturnType<typeof homeBrowse>) {
+  if (home) {
+    const items = [...home.categories, ...home.areas, ...home.local];
+    return items.length ? '<nav aria-label="Browse listings">' +
+      items.map(item => anchor(item.href, item.label)).join(" · ") + "</nav>" : "";
+  }
   const links: string[] = [];
   if (category) links.push(anchor("/" + categoryByName(category)!.slug, "All " + category + " listings"));
   if (district) links.push(anchor("/district/" + districtToSlug(district), "All ads in " + district));
@@ -152,11 +169,19 @@ async function buildPage(route: string, snapshot?: Snapshot): Promise<Page> {
     const cat = categoryByName(ad.category);
     const meta = adMeta(ad, getCanonicalBase(Boolean(cat?.adult)));
     const unique = deduplicateAds(rows);
-    const related = unique.filter((a) => a.slug !== slug && a.category === ad.category).slice(0, 4);
+    const related = relatedListings(unique, ad);
+    const published = publishedDate(ad.approved_at);
+    const src = photoSource(ad.image_url);
+    const lead = src
+      ? `<img src="${esc(src)}" alt="${esc(ad.title)}" fetchpriority="high" decoding="async" class="w-full rounded-lg aspect-video object-cover mb-4">`
+      : "";
     const trail = [cat ? anchor("/" + cat.slug, cat.name) : "",
       ad.location && API_DISTRICTS.includes(ad.location) ? anchor("/district/" + districtToSlug(ad.location), ad.location) : ""];
+    const date = published ? ` · <time datetime="${published.iso}">${esc(published.label)}</time>` : "";
     return { ...meta, h1: ad.title, intro: ad.description || ad.title, noIndex: meta.noIndex || !unique.includes(ad),
-      body: trail.filter(Boolean).join(" · ") + (related.length ? "<h2>More listings</h2>" + adLinks(related) : "") };
+      adPreview: { slug, lead },
+      body: trail.filter(Boolean).join(" · ") + date + (related.length
+        ? '<section data-related><h2>More listings</h2>' + adLinks(related) + '</section>' : "") };
   }
 
   const scoped = rows.filter((a) => (!district || a.location === district) && (!group || a.category === group.name));
@@ -164,17 +189,18 @@ async function buildPage(route: string, snapshot?: Snapshot): Promise<Page> {
   if (page > Math.max(1, total)) return missing(path);
   const pageRows = scoped.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
   const category = group?.name || null;
-  const meta = listingMeta(category, district || null, page, getCanonicalBase(Boolean(group?.adult)));
+  const home = !category && !district ? homeBrowse(scoped) : undefined;
+  const meta = listingMeta(category, district || null, page, getCanonicalBase(Boolean(group?.adult)), home);
   const empty = !scoped.length && Boolean(district || group);
   const localCount = district && group ? deduplicateAds(scoped).length : 0;
   return {
-    ...meta,
+    ...meta, firstPhoto: photoSource(pageRows[0]?.image_url),
     // Empty location filters keep their browse UI. Re-evaluate on every request after approval.
     status: empty && district ? 404 : 200,
     intro: empty ? "No current listings here. Browse other areas or post a free ad." : meta.description,
     noIndex: empty || Boolean(district && group && localCount < MIN_LOCAL_LISTINGS),
     body: empty ? anchor("/", "Browse current ads")
-      : adLinks(pageRows) + pagination(path, page, total) + browseLinks(scoped, category, district || null),
+      : adLinks(pageRows) + pagination(path, page, total) + browseLinks(scoped, category, district || null, home),
     schemas: collectionSchemas(meta, pageRows, page, district || null, category, getCanonicalBase(true)),
   };
 }
@@ -187,6 +213,7 @@ function injectDocument(template: string, page: Page) {
   const image = page.ogImage || DEFAULT_IMAGE;
   const head = [
     `<title>${esc(page.title)}</title>`,
+    ...(page.firstPhoto ? [`<link rel="preload" as="image" href="${esc(page.firstPhoto)}" fetchpriority="high">`] : []),
     `<link data-rh="true" rel="canonical" href="${esc(page.canonical)}">`,
     ...Object.entries({
       description: page.description, robots: page.noIndex ? "noindex, follow" : INDEX_ROBOTS,
@@ -202,7 +229,10 @@ function injectDocument(template: string, page: Page) {
   const links = [anchor("/", "Ads SL"), anchor("/blog", "Blog"), anchor("/safety-tips", "Safety tips"),
     anchor("/posting-rules", "Posting rules"), anchor("/contact", "Contact"), anchor("/about", "About"),
     anchor("/privacy", "Privacy policy"), anchor("/terms", "Terms")];
-  const body = `<main class="mx-auto max-w-5xl px-4 py-6"><h1 class="text-2xl font-bold">${esc(page.h1)}</h1><p>${esc(page.intro)}</p>${page.body || ""}<nav aria-label="Main links">${links.join(" · ")}</nav></main>`;
+  const opening = page.adPreview
+    ? `<main class="mx-auto max-w-4xl px-4 py-6" data-ad-slug="${esc(page.adPreview.slug)}">${page.adPreview.lead}`
+    : '<main class="mx-auto max-w-5xl px-4 py-6">';
+  const body = `${opening}<h1 class="text-2xl font-bold">${esc(page.h1)}</h1><p>${esc(page.intro)}</p>${page.body || ""}<nav aria-label="Main links">${links.join(" · ")}</nav></main>`;
   return clean.replace("</head>", () => head + "\n</head>")
     .replace(/<div id="root">\s*<\/div>/i, () => '<div id="root">' + body + "</div>");
 }
@@ -213,7 +243,8 @@ export async function renderRoute(route: string, template: string, snapshot?: Sn
 }
 
 let shell: string;
-export default async function handler(req: any, res: any) {
+type PageRequest = { url?: string; query?: { route?: string | string[]; page?: string | string[] } };
+export default async function handler(req: PageRequest, res: ServerResponse) {
   res.setHeader("Content-Type", "text/html; charset=utf-8");
   res.setHeader("Cache-Control", "no-store");
   let route = req.query?.route ?? req.url ?? "/";

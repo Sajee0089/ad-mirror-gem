@@ -1,5 +1,5 @@
 import { watchPublications } from "@/lib/watchPublications";
-import { collectionSchemas, listingMeta, MIN_LOCAL_LISTINGS, PAGE_SIZE, pageFrom } from "@/lib/searchPages";
+import { collectionSchemas, homeBrowse, listingMeta, PAGE_SIZE, pageFrom } from "@/lib/searchPages";
 import { getAdultBaseUrl, MAIN_SITE_URL } from "@/config/categories";
 import NotFound from "./NotFound";
 import Navbar from "@/components/Navbar";
@@ -9,14 +9,12 @@ import AdCard from "@/components/AdCard";
 import type { AdType } from "@/components/AdCard";
 import AdDetailModal from "@/components/AdDetailModal";
 import ClearCacheButton from "@/components/ClearCacheButton";
-import { useEffect, useLayoutEffect, useMemo, useDeferredValue, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useDeferredValue, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import SeoPagination from "@/components/SeoPagination";
 import { supabase } from "@/integrations/supabase/client";
 import { publicSupabase } from "@/lib/publicSupabase";
 import { toast } from "sonner";
-import { districts } from "@/data/districts";
-import { getDistrictUrl, getCategoryUrl, getDistrictCategoryUrl, categorySlugMap } from "@/lib/seo";
 import PageSeo from "@/components/PageSeo";
 
 type DbAd = {
@@ -56,7 +54,7 @@ const Index = () => {
         return parsed.ads as DbAd[];
       }
       sessionStorage.removeItem("indexAdsCache");
-    } catch {}
+    } catch { /* Storage may be disabled. */ }
     return null;
   });
   const [dbAds, setDbAds] = useState<DbAd[]>(cachedAds || []);
@@ -72,12 +70,12 @@ const Index = () => {
   const [catalogReady, setCatalogReady] = useState(false);
   const [catalogError, setCatalogError] = useState(false);
   const deferredQuery = useDeferredValue(searchQuery).trim().toLowerCase();
-  const setCurrentPage = (page: number) => {
+  const setCurrentPage = useCallback((page: number) => {
     const next = new URLSearchParams(searchParams);
     if (page > 1) next.set("page", String(page));
     else next.delete("page");
     setSearchParams(next);
-  };
+  }, [searchParams, setSearchParams]);
   const isInitialPageRender = useRef(true);
 
   useEffect(() => {
@@ -87,7 +85,7 @@ const Index = () => {
       const all: DbAd[] = [];
       // Show the first page quickly. Never reset a deep link before the full count is known.
       let size = PAGE_SIZE;
-      do {
+      for (;;) {
         const { data, error } = await publicSupabase.from("ads")
           .select("id, title, description, image_url, additional_image_urls, badge, cashback, category, created_at, approved_at, view_count, favorite_count, contact_phone, location, verified_member, slug")
           .eq("status", "approved")
@@ -107,7 +105,7 @@ const Index = () => {
           setLoading(false);
         }
         size = 500;
-      } while (true);
+      }
       const rows = Array.from(new Map(all.map((a) => [a.id, a])).values());
       newest = rows[0]?.id ?? null;
       setDbAds(rows);
@@ -144,7 +142,7 @@ const Index = () => {
       .select("id, title, description, image_url, additional_image_urls, badge, cashback, category, created_at, approved_at, view_count, favorite_count, contact_phone, location, verified_member, slug")
       .eq("status", "approved")
       .order("approved_at", { ascending: false, nullsFirst: false });
-    if (data) setDbAds(data as any);
+    if (data) setDbAds(data);
   };
 
   const handleDeleteAd = async (ad: AdType) => {
@@ -181,7 +179,7 @@ const Index = () => {
   const allAds = dbAdCards;
   const filteredAds = useMemo(() => allAds.filter((ad) => {
     if (selectedCategory && ad.category !== selectedCategory) return false;
-    if (selectedDistrict && (ad as any).location !== selectedDistrict) return false;
+    if (selectedDistrict && ad.location !== selectedDistrict) return false;
     if (deferredQuery) {
       const q = deferredQuery;
       if (!ad.title.toLowerCase().includes(q) && !ad.description.toLowerCase().includes(q)) return false;
@@ -197,7 +195,7 @@ const Index = () => {
     if (catalogReady && filtering && totalPages > 0 && currentPage > totalPages) {
       setCurrentPage(totalPages);
     }
-  }, [catalogReady, filtering, totalPages, currentPage]);
+  }, [catalogReady, filtering, totalPages, currentPage, setCurrentPage]);
 
   // Scroll to ad grid area when page changes
   const adGridRef = useRef<HTMLDivElement>(null);
@@ -214,18 +212,17 @@ const Index = () => {
   }, [currentPage]);
 
   // Reset page and scroll to ad grid when filters change
-  const isInitialFilterRender = useRef(true);
+  const filterKey = JSON.stringify([selectedCategory, selectedDistrict, searchQuery]);
+  const lastFilter = useRef(filterKey);
   useEffect(() => {
-    if (isInitialFilterRender.current) {
-      isInitialFilterRender.current = false;
-      return;
-    }
+    if (lastFilter.current === filterKey) return;
+    lastFilter.current = filterKey;
     if (currentPage !== 1) setCurrentPage(1);
     if (adGridRef.current) {
       const offset = adGridRef.current.getBoundingClientRect().top + window.scrollY - 80;
       window.scrollTo({ top: offset, behavior: "smooth" });
     }
-  }, [selectedCategory, selectedDistrict, searchQuery]);
+  }, [filterKey, currentPage, setCurrentPage]);
 
   // Save scroll position before leaving and restore on return
   useEffect(() => {
@@ -265,24 +262,12 @@ const Index = () => {
     setModalOpen(true);
   };
 
-  const { activeDistricts, activeCategories, localGroups } = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const ad of dbAds) {
-      for (const key of [ad.category, ad.location, ad.location + "/" + ad.category]) {
-        if (key) counts.set(key, (counts.get(key) || 0) + 1);
-      }
-    }
-    const activeDistricts = districts.filter((d) => counts.has(d));
-    const activeCategories = Object.keys(categorySlugMap).filter((c) => counts.has(c));
-    const localGroups = activeDistricts.flatMap((d) => activeCategories.flatMap((c) =>
-      (counts.get(d + "/" + c) || 0) >= MIN_LOCAL_LISTINGS ? [{ district: d, category: c }] : []));
-    return { activeDistricts, activeCategories, localGroups };
-  }, [dbAds]);
+  const browse = useMemo(() => homeBrowse(dbAds), [dbAds]);
 
   if (!pageFrom(searchParams) || (catalogReady && !filtering && currentPage > Math.max(1, totalPages))) {
     return <NotFound />;
   }
-  const meta = listingMeta(null, null, currentPage);
+  const meta = listingMeta(null, null, currentPage, MAIN_SITE_URL, browse);
   const schemas = collectionSchemas(meta, paginatedAds, currentPage, null, null, getAdultBaseUrl() || MAIN_SITE_URL);
 
   return (
@@ -303,7 +288,7 @@ const Index = () => {
             />
           </div>
           <main className="flex-1 min-w-0">
-            <HeroBanner />
+            <HeroBanner tagline={browse.tagline} />
             <div className="md:hidden mb-3">
               <Sidebar
                 selectedCategory={selectedCategory}
@@ -348,10 +333,11 @@ const Index = () => {
                 </div>
               ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4 p-3 sm:p-4">
-                {paginatedAds.map((ad) => (
+                {paginatedAds.map((ad, i) => (
                   <AdCard
                     key={`${ad.category}-${ad.id}`}
                     ad={ad}
+                    priority={i === 0}
                     onClick={() => handleAdClick(ad)}
                     isAdmin={isAdmin}
                     onDelete={handleDeleteAd}
@@ -374,23 +360,17 @@ const Index = () => {
               <div>
                 <h2 className="font-semibold text-foreground mb-2">Browse Sri Lanka ads by category</h2>
                 <div className="flex flex-wrap gap-2">
-                  {activeCategories.map((c) => (
-                    <Link key={c} to={getCategoryUrl(c)} className="px-3 py-2 rounded bg-muted hover:text-primary">
-                      {c === "Rooms" ? "Rooms for rent" : c === "Marriage Proposals" ? c : c + " ads"}
-                    </Link>
+                  {browse.categories.map(({ href, label }) => (
+                    <Link key={href} to={href} className="px-3 py-2 rounded bg-muted hover:text-primary">{label}</Link>
                   ))}
                 </div>
               </div>
-              {activeDistricts.length > 0 && (
+              {browse.areas.length > 0 && (
                 <div>
                   <h2 className="font-semibold text-foreground mb-2">Districts with current listings</h2>
                   <div className="flex flex-wrap gap-2">
-                    {activeDistricts.map((d) => (
-                      <Link key={d} to={getDistrictUrl(d)} className="px-3 py-2 rounded bg-muted hover:text-primary">{d}</Link>
-                    ))}
-                    {localGroups.map(({ district, category }) => (
-                      <Link key={district + category} to={getDistrictCategoryUrl(district, category)}
-                        className="px-3 py-2 rounded bg-muted hover:text-primary">{category} in {district}</Link>
+                    {[...browse.areas, ...browse.local].map(({ href, label }) => (
+                      <Link key={href} to={href} className="px-3 py-2 rounded bg-muted hover:text-primary">{label}</Link>
                     ))}
                   </div>
                 </div>

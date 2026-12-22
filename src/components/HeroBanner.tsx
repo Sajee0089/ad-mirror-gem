@@ -14,7 +14,7 @@ import {
   AlertDialogAction,
 } from "@/components/ui/alert-dialog";
 
-const HeroBanner = () => {
+const HeroBanner = ({ tagline }: { tagline: string }) => {
   const [verifyOpen, setVerifyOpen] = useState(false);
   const [disclaimerOpen, setDisclaimerOpen] = useState(false);
 
@@ -33,7 +33,7 @@ const HeroBanner = () => {
         Browse by district or category
       </p>
       <p className="text-sm text-primary-foreground/70 mb-3">
-        Find local services, personal ads and rooms for rent.
+        {tagline}
       </p>
 
       <div className="flex items-center justify-center gap-2 flex-wrap mb-2">

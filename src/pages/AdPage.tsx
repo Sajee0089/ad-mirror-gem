@@ -1,5 +1,7 @@
 import PageSeo from "@/components/PageSeo";
-import { adMeta } from "@/lib/searchPages";
+import { adMeta, publishedDate, truncate, validSlug } from "@/lib/searchPages";
+import AdPreview from "@/components/AdPreview";
+import { initialRelated, releasePreview, type AdLink } from "@/lib/adPreview";
 import { districts } from "@/data/districts";
 import { useParams, Link } from "react-router-dom";
 import { useEffect, useState } from "react";
@@ -9,7 +11,7 @@ import { publicSupabase } from "@/lib/publicSupabase";
 import Navbar from "@/components/Navbar";
 import { Button } from "@/components/ui/button";
 import { Eye, Heart, Phone, MessageCircle, MapPin, Tag, ChevronRight } from "lucide-react";
-import { getCanonicalHostForCategory, getDistrictUrl, getCategoryUrl, categorySlugMap, districtToSlug } from "@/lib/seo";
+import { getAdUrl, getCanonicalHostForCategory, getDistrictUrl, getCategoryUrl, categorySlugMap, districtToSlug } from "@/lib/seo";
 import { formatCount } from "@/lib/utils";
 
 const badgeStyles: Record<string, string> = {
@@ -49,6 +51,11 @@ type DbAd = {
 
 const AdPage = () => {
   const { slug } = useParams<{ slug: string }>();
+  return <ListingDetail key={slug} slug={slug} />;
+};
+
+const ListingDetail = ({ slug }: { slug: string }) => {
+  const [related, setRelated] = useState<AdLink[] | null>(() => initialRelated(slug));
   const [ad, setAd] = useState<DbAd | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -56,6 +63,28 @@ const AdPage = () => {
   const [isFavorited, setIsFavorited] = useState(false);
   const [favCount, setFavCount] = useState(0);
   const [viewCount, setViewCount] = useState(0);
+
+  useEffect(() => {
+    if (!loading) releasePreview();
+    return releasePreview;
+  }, [loading]);
+
+  useEffect(() => {
+    // Direct entries already include links. Client-side navigation has no server markup.
+    if (!ad || related !== null) return;
+    let cancelled = false;
+    const loadLinks = async () => {
+      const { data, error } = await publicSupabase.from("ads").select("slug,title")
+        .eq("status", "approved").eq("category", ad.category).neq("slug", slug)
+        .order("approved_at", { ascending: false, nullsFirst: false }).order("id").limit(4);
+      if (!cancelled && !error && data) {
+        setRelated(data.flatMap(row => row.slug !== slug && validSlug(row.slug)
+          ? [{ href: getAdUrl(row.slug), title: truncate(row.title, 95) }] : []));
+      }
+    };
+    void loadLinks().catch(() => { /* Optional links must not block the current ad. */ });
+    return () => { cancelled = true; };
+  }, [ad, related, slug]);
 
   useEffect(() => {
     let cancelled = false;
@@ -116,21 +145,14 @@ const AdPage = () => {
       setFavCount((c) => Math.max(0, c - 1));
     } else {
       const { error } = await supabase.from("ad_favorites").insert({ ad_id: ad.id, user_id: session.user.id });
-      if (!error || (error as any).code === "23505") {
+      if (!error || error.code === "23505") {
         setIsFavorited(true);
         if (!error) setFavCount((c) => c + 1);
       }
     }
   };
 
-  if (loading) {
-    return (
-      <div className="min-h-screen bg-background">
-        <Navbar />
-        <div className="max-w-4xl mx-auto px-4 py-12 text-center text-muted-foreground">Loading...</div>
-      </div>
-    );
-  }
+  if (loading) return <AdPreview />;
 
   if (loadFailed) {
     return (
@@ -163,6 +185,7 @@ const AdPage = () => {
   const allImages = [ad.image_url, ...(ad.additional_image_urls || [])].filter(Boolean) as string[];
   const phone = ad.contact_phone || null;
   const meta = adMeta(ad, getCanonicalHostForCategory(ad.category));
+  const published = publishedDate(ad.approved_at);
   const inDistrict = ad.location && districts.includes(ad.location);
 
   return (
@@ -191,6 +214,7 @@ const AdPage = () => {
         <div className="w-full rounded-lg overflow-hidden bg-muted aspect-video mb-4">
           <img
             decoding="async"
+            fetchPriority="high"
             src={allImages[selectedImageIndex] || "/placeholder.svg"}
             alt={`${ad.title} - ${ad.category} ad in ${ad.location || "Sri Lanka"}`}
             className="w-full h-full object-cover"
@@ -244,7 +268,11 @@ const AdPage = () => {
             <Heart className={`w-4 h-4 ${isFavorited ? "fill-primary text-primary" : ""}`} /> {formatCount(favCount)}
           </button>
           <span className="flex items-center gap-1"><Eye className="w-4 h-4" /> {formatCount(viewCount)}</span>
-          <span className="text-xs">{getTimeAgo(ad.approved_at || ad.created_at)}</span>
+          {published ? (
+            <time className="text-xs" dateTime={published.iso}>
+              {published.label} · {getTimeAgo(ad.approved_at!)}
+            </time>
+          ) : <span className="text-xs">{getTimeAgo(ad.created_at)}</span>}
         </div>
 
         {/* Description */}
@@ -295,6 +323,12 @@ const AdPage = () => {
             <Link to="/blog" className="text-sm px-3 py-1.5 rounded-full bg-secondary text-secondary-foreground hover:bg-secondary/80">
               Read Blog
             </Link>
+            {related?.map(item => (
+              <Link key={item.href} to={item.href}
+                className="max-w-full break-words text-sm px-3 py-1.5 rounded-full bg-secondary text-secondary-foreground hover:bg-secondary/80">
+                {item.title}
+              </Link>
+            ))}
           </div>
         </div>
 
