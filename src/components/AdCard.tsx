@@ -15,6 +15,7 @@ export type AdType = {
   timeAgo: string;
   category?: string;
   contact_phone?: string;
+  contact_whatsapp?: string;
   dbId?: string;
   additionalImages?: string[];
   location?: string;

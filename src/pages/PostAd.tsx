@@ -10,6 +10,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { toast } from "sonner";
 import { ArrowLeft, Send } from "lucide-react";
 import MultiImageUpload from "@/components/MultiImageUpload";
+import AdContactFields from "@/components/AdContactFields";
+import { contactForSubmit, emptyContact } from "@/lib/adContact";
 import { districts } from "@/data/districts";
 
 const categories = [
@@ -27,7 +29,7 @@ const PostAd = () => {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [category, setCategory] = useState("");
-  const [contactPhone, setContactPhone] = useState("");
+  const [contact, setContact] = useState(emptyContact);
   const [location, setLocation] = useState("");
   const [images, setImages] = useState<{ file: File; preview: string }[]>([]);
   const [mainImageIndex, setMainImageIndex] = useState(0);
@@ -60,8 +62,13 @@ const PostAd = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const isLiveCam = category === "Live Cam";
-    if (!title.trim() || !description.trim() || !category || !contactPhone.trim() || (!isLiveCam && !location)) {
-      toast.error(isLiveCam ? "Please fill in all required fields" : "Please fill in all fields including location");
+    if (!title.trim() || !description.trim() || !category || (!isLiveCam && !location)) {
+      toast.error(isLiveCam ? "Please fill in all required fields" : "Please fill in all required fields including location");
+      return;
+    }
+    const numbers = contactForSubmit(contact);
+    if ("error" in numbers) {
+      toast.error(numbers.error);
       return;
     }
     if (images.length === 0) {
@@ -94,15 +101,15 @@ const PostAd = () => {
         category,
         image_url: mainImageUrl,
         additional_image_urls: additionalUrls,
-        contact_phone: contactPhone.trim() || null,
-        location: category === "Live Cam" ? null : (location === "All" ? null : location),
+        ...numbers,
+        location: isLiveCam || location === "All" ? "Online" : location,
         status: "pending",
       });
       if (error) throw error;
       toast.success("Ad submitted for approval! It will be visible once approved.");
       navigate("/");
-    } catch (error: any) {
-      toast.error(error.message);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not submit the ad. Please try again.");
     } finally {
       setLoading(false);
     }
@@ -179,17 +186,7 @@ const PostAd = () => {
                   required
                 />
               </div>
-              <div className="space-y-2">
-                <Label htmlFor="contactPhone">Contact Phone Number *</Label>
-                <Input
-                  id="contactPhone"
-                  placeholder="e.g. 0771234567"
-                  value={contactPhone}
-                  onChange={(e) => setContactPhone(e.target.value)}
-                  maxLength={15}
-                  required
-                />
-              </div>
+              <AdContactFields id="contactPhone" value={contact} onChange={setContact} />
               {category !== "Live Cam" && (
                 <div className="space-y-2">
                   <Label htmlFor="location">Location / District *</Label>

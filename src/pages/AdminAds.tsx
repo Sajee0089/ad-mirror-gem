@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -12,11 +12,13 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "sonner";
 import { ArrowLeft, CheckCircle, XCircle, Clock, Trash2, Users, Send, ImagePlus, ShieldBan, ShieldCheck } from "lucide-react";
 import MultiImageUpload from "@/components/MultiImageUpload";
+import AdContactFields from "@/components/AdContactFields";
+import { contactForSubmit, emptyContact, internationalPhone } from "@/lib/adContact";
 
 import { scheduleDisplay, scheduleInput, scheduleInstant } from "@/lib/adSchedule";
 import { useScheduleRefresh } from "@/hooks/useScheduleRefresh";
 
-const ADMIN_COLUMNS = "id, title, description, category, image_url, status, badge, created_at, user_id, scheduled_at, cashback, verified_member, updated_at";
+const ADMIN_COLUMNS = "id, title, description, category, image_url, status, badge, created_at, user_id, scheduled_at, cashback, verified_member, updated_at, contact_phone, contact_whatsapp";
 
 type Ad = {
   id: string;
@@ -32,6 +34,8 @@ type Ad = {
   updated_at: string;
   cashback: boolean;
   verified_member: boolean;
+  contact_phone: string;
+  contact_whatsapp: string | null;
 };
 
 type Member = {
@@ -67,42 +71,15 @@ const AdminAds = () => {
   const [postTitle, setPostTitle] = useState("");
   const [postDesc, setPostDesc] = useState("");
   const [postCategory, setPostCategory] = useState("");
-  const [postContactPhone, setPostContactPhone] = useState("");
+  const [postContact, setPostContact] = useState(emptyContact);
+  const [repairAd, setRepairAd] = useState<Ad | null>(null);
+  const [repairContact, setRepairContact] = useState(emptyContact);
   const [postImages, setPostImages] = useState<{ file: File; preview: string }[]>([]);
   const [postMainIndex, setPostMainIndex] = useState(0);
   const [posting, setPosting] = useState(false);
 
-  useEffect(() => {
-    const init = async () => {
-      const { data: { session } } = await supabase.auth.getSession();
-      if (!session) { navigate("/auth"); return; }
-
-      const { data: roles } = await supabase
-        .from("user_roles")
-        .select("role")
-        .eq("user_id", session.user.id)
-        .eq("role", "admin");
-
-      if (!roles || roles.length === 0) {
-        toast.error("Access denied");
-        navigate("/");
-        return;
-      }
-      setIsAdmin(true);
-      setAdminUserId(session.user.id);
-      fetchAll();
-    };
-    init();
-  }, [navigate]);
-
-  const fetchAll = async () => {
-    setLoading(true);
-    await Promise.all([fetchAds(), fetchMembers(), fetchBlocked()]);
-    setLoading(false);
-  };
-
   const readVersion = useRef(0);
-  const fetchAds = async () => {
+  const fetchAds = useCallback(async () => {
     const version = ++readVersion.current;
     const { data, error } = await supabase
       .from("ads")
@@ -111,7 +88,7 @@ const AdminAds = () => {
     if (version !== readVersion.current) return;
     if (error) toast.error("Could not refresh ads");
     else setAds(data || []);
-  };
+  }, []);
 
   useScheduleRefresh(ads, fetchAds);
 
@@ -120,12 +97,12 @@ const AdminAds = () => {
     setAds((prev) => prev.map((ad) => ad.id === row.id ? row : ad));
   };
 
-  const fetchBlocked = async () => {
+  const fetchBlocked = useCallback(async () => {
     const { data } = await supabase.from("blocked_users").select("user_id");
     if (data) setBlockedIds(new Set(data.map((b) => b.user_id)));
-  };
+  }, []);
 
-  const fetchMembers = async () => {
+  const fetchMembers = useCallback(async () => {
     // Get unique users from ads table
     const { data: adsData } = await supabase
       .from("ads")
@@ -146,7 +123,32 @@ const AdminAds = () => {
       is_blocked: blockedSet.has(uid),
     }));
     setMembers(memberList);
-  };
+  }, []);
+
+  useEffect(() => {
+    const init = async () => {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session) { navigate("/auth"); return; }
+
+      const { data: roles } = await supabase
+        .from("user_roles")
+        .select("role")
+        .eq("user_id", session.user.id)
+        .eq("role", "admin");
+
+      if (!roles || roles.length === 0) {
+        toast.error("Access denied");
+        navigate("/");
+        return;
+      }
+      setIsAdmin(true);
+      setAdminUserId(session.user.id);
+      setLoading(true);
+      await Promise.all([fetchAds(), fetchMembers(), fetchBlocked()]);
+      setLoading(false);
+    };
+    init();
+  }, [navigate, fetchAds, fetchMembers, fetchBlocked]);
 
   // Approval dialog state
   const [review, setReview] = useState<Ad | null>(null);
@@ -155,6 +157,38 @@ const AdminAds = () => {
   const [approveBadge, setApproveBadge] = useState<string>("nra");
   const [approveCashback, setApproveCashback] = useState(false);
   const [scheduleAt, setScheduleAt] = useState<string>("");
+
+  // Older submissions can have incomplete numbers. Never infer the missing digits.
+  const saveContact = async () => {
+    if (!repairAd || saveLock.current) return;
+    const numbers = contactForSubmit(repairContact);
+    if ("error" in numbers) {
+      toast.error(numbers.error);
+      return;
+    }
+    saveLock.current = true;
+    setSaving(true);
+    try {
+      const { data, error } = await supabase.from("ads").update(numbers)
+        .eq("id", repairAd.id).eq("status", repairAd.status)
+        .eq("contact_phone", repairAd.contact_phone).eq("updated_at", repairAd.updated_at)
+        .select(ADMIN_COLUMNS).maybeSingle();
+      if (error) throw error;
+      if (!data) {
+        toast.error("This ad changed. Please review it again.");
+        await fetchAds();
+      } else {
+        replaceAd(data);
+        toast.success("Contact numbers updated");
+      }
+      setRepairAd(null);
+    } catch {
+      toast.error("Could not save the contact numbers. Please try again.");
+    } finally {
+      saveLock.current = false;
+      setSaving(false);
+    }
+  };
 
   const openApproval = (ad: Ad) => {
     setReview(ad);
@@ -287,6 +321,11 @@ const AdminAds = () => {
       toast.error("Fill in all required fields");
       return;
     }
+    const numbers = contactForSubmit(postContact, false);
+    if ("error" in numbers) {
+      toast.error(numbers.error);
+      return;
+    }
     setPosting(true);
     try {
       let mainImageUrl: string | null = null;
@@ -305,18 +344,18 @@ const AdminAds = () => {
         title: postTitle.trim(),
         description: postDesc.trim(),
         category: postCategory,
-        contact_phone: postContactPhone.trim() || null,
-        image_url: mainImageUrl,
+        ...numbers,
+        image_url: mainImageUrl ?? "",
         additional_image_urls: additionalUrls,
         status: "approved",
       });
       if (error) throw error;
       toast.success("Ad posted and approved!");
-      setPostTitle(""); setPostDesc(""); setPostCategory(""); setPostContactPhone("");
+      setPostTitle(""); setPostDesc(""); setPostCategory(""); setPostContact(emptyContact);
       setPostImages([]); setPostMainIndex(0);
       fetchAds();
-    } catch (err: any) {
-      toast.error(err.message);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not post the ad. Please try again.");
     } finally {
       setPosting(false);
     }
@@ -377,6 +416,12 @@ const AdminAds = () => {
                             </p>
                           )}
                           <p className="text-sm text-muted-foreground mt-1 line-clamp-2">{ad.description}</p>
+                          {ad.contact_phone && !internationalPhone(ad.contact_phone) && (
+                            <button type="button" className="text-xs text-destructive mt-1 underline" onClick={() => {
+                              setRepairContact({ phone: ad.contact_phone, whatsapp: ad.contact_whatsapp ?? "" });
+                              setRepairAd(ad);
+                            }}>Fix incomplete phone number</button>
+                          )}
 
                           <div className="flex flex-wrap items-center gap-2 mt-3">
                             {(ad.status === "pending" || ad.status === "scheduled") && (
@@ -479,11 +524,7 @@ const AdminAds = () => {
                     <Label htmlFor="admin-desc">Description *</Label>
                     <Textarea id="admin-desc" placeholder="Description..." value={postDesc} onChange={(e) => setPostDesc(e.target.value)} maxLength={2000} rows={4} required />
                   </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="admin-phone">Contact Phone</Label>
-                    <Input id="admin-phone" placeholder="e.g. 0771234567" value={postContactPhone} onChange={(e) => setPostContactPhone(e.target.value)} maxLength={15} />
-                    <p className="text-xs text-muted-foreground">This number will be shown to viewers.</p>
-                  </div>
+                  <AdContactFields id="admin-phone" value={postContact} onChange={setPostContact} requirePhone={false} />
                   <MultiImageUpload
                     images={postImages}
                     onChange={setPostImages}
@@ -499,11 +540,30 @@ const AdminAds = () => {
           </TabsContent>
         </Tabs>
 
+        <Dialog open={!!repairAd} onOpenChange={(open) => { if (!open && !saving) setRepairAd(null); }}>
+          <DialogContent className="max-h-[90vh] overflow-y-auto">
+            <DialogHeader>
+              <DialogTitle>Fix incomplete phone number</DialogTitle>
+              <DialogDescription>Confirm the contact numbers with the advertiser for “{repairAd?.title}” before saving.</DialogDescription>
+            </DialogHeader>
+            <AdContactFields id="repair-phone" value={repairContact} onChange={setRepairContact} />
+            <DialogFooter className="gap-2">
+              <Button variant="outline" disabled={saving} onClick={() => setRepairAd(null)}>Cancel</Button>
+              <Button disabled={saving} onClick={saveContact}>Save numbers</Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+
         {/* Approve Dialog */}
         <Dialog open={!!review} onOpenChange={(open) => { if (!open && !saving) setReview(null); }}>
-          <DialogContent>
+          <DialogContent className="max-h-[90vh] overflow-y-auto">
             <DialogHeader><DialogTitle>Approve or Schedule Ad</DialogTitle></DialogHeader>
             <div className="space-y-4">
+              {review && (review.contact_phone || review.contact_whatsapp) && (
+                <p className="text-sm text-muted-foreground break-words">
+                  Call {review.contact_phone || "—"} · WhatsApp {review.contact_whatsapp || review.contact_phone}
+                </p>
+              )}
               <div className="space-y-2">
                 <Label>Ad Label</Label>
                 <Select value={approveBadge} onValueChange={setApproveBadge}>

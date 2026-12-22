@@ -9,8 +9,8 @@ import { Helmet } from "react-helmet-async";
 import { supabase } from "@/integrations/supabase/client";
 import { publicSupabase } from "@/lib/publicSupabase";
 import Navbar from "@/components/Navbar";
-import { Button } from "@/components/ui/button";
-import { Eye, Heart, Phone, MessageCircle, MapPin, Tag, ChevronRight } from "lucide-react";
+import AdContact from "@/components/AdContact";
+import { Eye, Heart, MapPin, Tag, ChevronRight } from "lucide-react";
 import { getAdUrl, getCanonicalHostForCategory, getDistrictUrl, getCategoryUrl, categorySlugMap, districtToSlug } from "@/lib/seo";
 import { formatCount } from "@/lib/utils";
 
@@ -44,6 +44,7 @@ type DbAd = {
   view_count: number;
   favorite_count: number;
   contact_phone: string | null;
+  contact_whatsapp: string | null;
   location: string | null;
   verified_member: boolean;
   slug: string | null;
@@ -96,7 +97,7 @@ const ListingDetail = ({ slug }: { slug: string }) => {
       setLoading(true);
       const { data, error } = await publicSupabase
         .from("ads")
-        .select("id, title, description, image_url, additional_image_urls, badge, cashback, category, created_at, approved_at, view_count, favorite_count, contact_phone, location, verified_member, slug")
+        .select("id, title, description, image_url, additional_image_urls, badge, cashback, category, created_at, approved_at, view_count, favorite_count, contact_phone, contact_whatsapp, location, verified_member, slug")
         .eq("slug", slug)
         .eq("status", "approved")
         .maybeSingle();
@@ -183,7 +184,6 @@ const ListingDetail = ({ slug }: { slug: string }) => {
   }
 
   const allImages = [ad.image_url, ...(ad.additional_image_urls || [])].filter(Boolean) as string[];
-  const phone = ad.contact_phone || null;
   const meta = adMeta(ad, getCanonicalHostForCategory(ad.category));
   const published = publishedDate(ad.approved_at);
   const inDistrict = ad.location && districts.includes(ad.location);
@@ -281,24 +281,7 @@ const ListingDetail = ({ slug }: { slug: string }) => {
           <p className="text-muted-foreground leading-relaxed whitespace-pre-line">{ad.description}</p>
         </div>
 
-        {/* Contact */}
-        {phone ? (
-          <div className="border-t border-border pt-4 mb-6">
-            <h2 className="font-semibold text-lg text-foreground mb-3">Contact</h2>
-            <div className="flex flex-col sm:flex-row gap-2">
-              <Button className="flex-1 gap-2" onClick={() => window.open(`https://wa.me/94${phone.replace(/^0/, "")}`, "_blank")}>
-                <MessageCircle className="w-4 h-4" /> WhatsApp
-              </Button>
-              <Button variant="outline" className="flex-1 gap-2" onClick={() => window.open(`tel:${phone}`, "_self")}>
-                <Phone className="w-4 h-4" /> {phone}
-              </Button>
-            </div>
-          </div>
-        ) : (
-          <div className="border-t border-border pt-4 mb-6">
-            <p className="text-sm text-muted-foreground italic">No contact details provided.</p>
-          </div>
-        )}
+        <AdContact ad={ad} />
 
         {/* Internal links */}
         <div className="border-t border-border pt-4 mb-8">

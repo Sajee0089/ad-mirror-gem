@@ -82,6 +82,7 @@ export type Database = {
           cashback: boolean
           category: string
           contact_phone: string
+          contact_whatsapp: string | null
           created_at: string
           description: string
           favorite_count: number
@@ -106,6 +107,7 @@ export type Database = {
           cashback?: boolean
           category: string
           contact_phone: string
+          contact_whatsapp?: string | null
           created_at?: string
           description: string
           favorite_count?: number
@@ -129,6 +131,7 @@ export type Database = {
           cashback?: boolean
           category?: string
           contact_phone?: string
+          contact_whatsapp?: string | null
           created_at?: string
           description?: string
           favorite_count?: number
