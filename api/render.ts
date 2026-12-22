@@ -169,9 +169,12 @@ async function buildPage(route: string, snapshot?: Snapshot): Promise<Page> {
   const localCount = district && group ? deduplicateAds(scoped).length : 0;
   return {
     ...meta,
+    // Empty location filters keep their browse UI. Re-evaluate on every request after approval.
+    status: empty && district ? 404 : 200,
     intro: empty ? "No current listings here. Browse other areas or post a free ad." : meta.description,
     noIndex: empty || Boolean(district && group && localCount < MIN_LOCAL_LISTINGS),
-    body: adLinks(pageRows) + pagination(path, page, total) + browseLinks(scoped, category, district || null),
+    body: empty ? anchor("/", "Browse current ads")
+      : adLinks(pageRows) + pagination(path, page, total) + browseLinks(scoped, category, district || null),
     schemas: collectionSchemas(meta, pageRows, page, district || null, category, getCanonicalBase(true)),
   };
 }
@@ -197,7 +200,8 @@ function injectDocument(template: string, page: Page) {
       `<script data-rh="true" type="application/ld+json">${JSON.stringify(s).replace(/</g, "\\u003c")}</script>`),
   ].join("\n");
   const links = [anchor("/", "Ads SL"), anchor("/blog", "Blog"), anchor("/safety-tips", "Safety tips"),
-    anchor("/posting-rules", "Posting rules"), anchor("/contact", "Contact"), anchor("/about", "About")];
+    anchor("/posting-rules", "Posting rules"), anchor("/contact", "Contact"), anchor("/about", "About"),
+    anchor("/privacy", "Privacy policy"), anchor("/terms", "Terms")];
   const body = `<main class="mx-auto max-w-5xl px-4 py-6"><h1 class="text-2xl font-bold">${esc(page.h1)}</h1><p>${esc(page.intro)}</p>${page.body || ""}<nav aria-label="Main links">${links.join(" · ")}</nav></main>`;
   return clean.replace("</head>", () => head + "\n</head>")
     .replace(/<div id="root">\s*<\/div>/i, () => '<div id="root">' + body + "</div>");

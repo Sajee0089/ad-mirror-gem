@@ -30,11 +30,12 @@ describe("public search pages", () => {
   });
 
   it("has one canonical and matching social metadata on each public path", async () => {
+    const ads = API_DISTRICTS.map((location, i) => ({ ...ad, location, slug: "room-" + i }));
     const paths = ["/", "/about", "/blog", "/contact", "/privacy", "/terms", "/safety-tips", "/posting-rules",
       ...API_CATEGORIES.map((c) => "/" + c.slug), ...API_DISTRICTS.map((d) => "/district/" + districtToSlug(d))];
     const titles = new Set<string>();
     for (const path of paths) {
-      const result = await renderRoute(path, shell, sample);
+      const result = await renderRoute(path, shell, { ...sample, ads });
       const doc = read(result.html);
       expect(result.status, path).toBe(200);
       expect(doc.querySelectorAll("h1")).toHaveLength(1);
@@ -60,9 +61,29 @@ describe("public search pages", () => {
     expect(doc.querySelector('a[href="/ad/room-in-colombo"]')).toBeTruthy();
     expect(doc.querySelector('a[href="/district/colombo"]')).toBeTruthy();
     expect(doc.querySelector('a[href="/district/kandy"]')).toBeFalsy();
+    expect(doc.querySelector('a[href="/privacy"]')).toBeTruthy();
+    expect(doc.querySelector('a[href="/terms"]')).toBeTruthy();
     for (const path of ["/district/kandy", "/spa-ads", "/colombo/rooms-ads"]) {
       expect((await renderRoute(path, shell, sample)).noIndex).toBe(true);
     }
+  });
+
+  it("serves a useful 404 for empty location filters and restores them after approval", async () => {
+    const local = { ...ad, location: "Polonnaruwa", slug: "local-room" };
+    const waiting = { ...sample, ads: [ad, { ...local, status: "pending" }] };
+    for (const path of ["/district/polonnaruwa", "/polonnaruwa/rooms-ads", "/mannar/boys-personal-ads",
+      "/kilinochchi/toys-accessories-ads", "/mannar/girls-personal-ads", "/mullaitivu/toys-accessories-ads"]) {
+      const result = await renderRoute(path, shell, waiting);
+      expect(result, path).toMatchObject({ status: 404, noIndex: true });
+      expect(result.html).toContain("No current listings");
+      expect(result.html).not.toContain("/ad/local-room");
+      expect(read(result.html).querySelector('a[href="/"]')).toBeTruthy();
+    }
+    const approved = { ...sample, ads: [local, ad] };
+    expect(await renderRoute("/district/polonnaruwa", shell, approved)).toMatchObject({ status: 200, noIndex: false });
+    expect(await renderRoute("/polonnaruwa/rooms-ads", shell, approved)).toMatchObject({ status: 200, noIndex: true });
+    expect(await renderRoute("/", shell, { ads: [], blogs: [] })).toMatchObject({ status: 200, noIndex: false });
+    expect(await renderRoute("/spa-ads", shell, sample)).toMatchObject({ status: 200, noIndex: true });
   });
 
   it("does not turn missing routes, unknown places or broken pagination into a 200", async () => {
@@ -81,6 +102,7 @@ describe("public search pages", () => {
     expect((await renderRoute("/ad/expired", shell)).status).toBe(410);
     vi.stubGlobal("fetch", vi.fn(async () => ({ok: false, status: 503})));
     await expect(renderRoute("/ad/room-in-colombo", shell)).rejects.toThrow("unavailable");
+    await expect(renderRoute("/district/colombo", shell)).rejects.toThrow("unavailable");
     expect((await buildSitemapXml("index")).status).toBe(503);
     expect((await renderRoute("/contact", shell)).status).toBe(200);
   });
