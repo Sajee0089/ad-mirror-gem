@@ -8,3 +8,10 @@
 - [ ] Commit the completed critical SEO fixes
 
 The latest request limits work to these critical SEO fixes; broader optional SEO/safety/speed/sharing phases remain outside this task.
+
+
+## Current request: view counts only
+- [ ] Implement durable first-hour/older-ad timing, unique randomized increments, Super 3× and VIP 6×.
+- [ ] Keep design, authentication, ads, real-view tracking and all unrelated website behavior unchanged.
+- [ ] Test the SQL strategy against an isolated PostgreSQL database and check compilation.
+- [ ] Activate in external Supabase — waits on the owner running the additive SQL, per the earlier manual-SQL requirement.

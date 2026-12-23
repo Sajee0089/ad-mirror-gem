@@ -1,0 +1,150 @@
+-- Ads SL: views only. Run the complete file once in your Supabase SQL Editor.
+-- Generated increments are simulated activity, not actual visitor counts.
+-- No existing ads, authentication rules, UI, or real-view RPCs are replaced.
+-- The named job runs 96 times/day. First-hour milestones: 15/30/45/60 minutes;
+-- later milestones: 120/180/240/... minutes after approval.
+BEGIN;
+
+CREATE TABLE IF NOT EXISTS public.ad_virtual_view_state (
+  ad_id uuid PRIMARY KEY REFERENCES public.ads(id) ON DELETE CASCADE,
+  approved_at timestamptz NOT NULL,
+  last_slot integer NOT NULL DEFAULT 0,
+  last_increment integer NOT NULL DEFAULT 0,
+  last_boosted_at timestamptz,
+  simulated_views bigint NOT NULL DEFAULT 0,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+GRANT ALL ON public.ad_virtual_view_state TO service_role;
+ALTER TABLE public.ad_virtual_view_state ENABLE ROW LEVEL SECURITY;
+-- Intentionally no public policies: only the scheduler/service role may access
+-- bookkeeping. Real visits continue through the existing increment_view_count.
+
+CREATE OR REPLACE FUNCTION public.apply_virtual_view_strategy()
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $function$
+DECLARE
+  v_now timestamptz := statement_timestamp();
+  v_ad record;
+  v_state public.ad_virtual_view_state%ROWTYPE;
+  v_approval timestamptz;
+  v_age numeric;
+  v_slot integer;
+  v_multiplier integer;
+  v_low integer;
+  v_high integer;
+  v_target integer;
+  v_increment integer;
+  v_used integer[] := ARRAY[]::integer[];
+  v_boosted integer := 0;
+  v_deferred integer := 0;
+BEGIN
+  -- The complete batch, state checkpoints and atomic additions are one
+  -- transaction. Concurrent/retried invocations cannot double-count a slot.
+  IF NOT pg_catalog.pg_try_advisory_xact_lock(610253, 1) THEN
+    RETURN jsonb_build_object('boosted', 0, 'deferred', 0, 'busy', true);
+  END IF;
+
+  FOR v_ad IN
+    SELECT a.id, a.badge, a.view_count,
+           coalesce(a.approved_at, a.created_at) AS approval
+      FROM public.ads a
+     WHERE a.status = 'approved'
+       AND coalesce(a.approved_at, a.created_at) <= v_now - interval '15 minutes'
+     ORDER BY random()
+     FOR UPDATE OF a SKIP LOCKED
+  LOOP
+    v_approval := v_ad.approval;
+    v_age := extract(epoch FROM (v_now - v_approval));
+    v_slot := CASE WHEN v_age <= 3600 THEN floor(v_age / 900)::integer
+                   ELSE 4 + floor((v_age - 3600) / 3600)::integer END;
+
+    INSERT INTO public.ad_virtual_view_state (ad_id, approved_at)
+    VALUES (v_ad.id, v_approval)
+    ON CONFLICT (ad_id) DO NOTHING;
+
+    SELECT * INTO v_state FROM public.ad_virtual_view_state
+     WHERE ad_id = v_ad.id FOR UPDATE;
+
+    -- Reapproval starts a fresh cadence, without resetting the existing total.
+    IF v_state.approved_at IS DISTINCT FROM v_approval THEN
+      UPDATE public.ad_virtual_view_state
+         SET approved_at = v_approval, last_slot = 0, updated_at = v_now
+       WHERE ad_id = v_ad.id;
+      v_state.last_slot := 0;
+    END IF;
+    IF v_slot <= v_state.last_slot OR v_slot < 1 THEN CONTINUE; END IF;
+
+    v_multiplier := CASE lower(coalesce(v_ad.badge, 'nra'))
+                      WHEN 'super' THEN 3 WHEN 'vip' THEN 6 ELSE 1 END;
+    v_low := CASE WHEN v_slot <= 4 THEN 33 ELSE 1200 END;
+    v_high := CASE WHEN v_slot <= 4 THEN 216 ELSE 8000 END;
+
+    -- Mix broad uniform draws and centre-weighted draws, without fixed steps,
+    -- rounding to hundreds, identical multipliers' seeds, or repeating patterns.
+    v_target := v_low + floor((v_high - v_low + 1) *
+      CASE WHEN random() < 0.7 THEN random()
+           ELSE (random() + random() + random()) / 3 END)::integer;
+    v_target := least(v_high, v_target);
+    v_increment := NULL;
+    SELECT candidate.base * v_multiplier INTO v_increment
+      FROM generate_series(v_low, v_high) AS candidate(base)
+     WHERE NOT (candidate.base * v_multiplier = ANY(v_used))
+       AND candidate.base * v_multiplier <> v_state.last_increment
+     ORDER BY abs(candidate.base - v_target), random()
+     LIMIT 1;
+
+    -- Only 184 base amounts exist in the first-hour range. If exhausted, defer
+    -- an ad rather than duplicate another increment or exceed the agreed range.
+    -- Missed ticks never cause a lump-sum backlog burst.
+    IF v_increment IS NULL OR coalesce(v_ad.view_count, 0)::bigint + v_increment > 2147483647 THEN
+      v_deferred := v_deferred + 1;
+      CONTINUE;
+    END IF;
+
+    UPDATE public.ads
+       SET view_count = coalesce(view_count, 0) + v_increment
+     WHERE id = v_ad.id AND status = 'approved';
+    IF NOT FOUND THEN CONTINUE; END IF;
+    UPDATE public.ad_virtual_view_state
+       SET last_slot = v_slot, last_increment = v_increment,
+           last_boosted_at = v_now,
+           simulated_views = simulated_views + v_increment, updated_at = v_now
+     WHERE ad_id = v_ad.id;
+    v_used := array_append(v_used, v_increment);
+    v_boosted := v_boosted + 1;
+  END LOOP;
+
+  RETURN jsonb_build_object('boosted', v_boosted, 'deferred', v_deferred, 'busy', false);
+END;
+$function$;
+REVOKE ALL ON FUNCTION public.apply_virtual_view_strategy() FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.apply_virtual_view_strategy() TO service_role;
+
+-- Replace ONLY legacy view-boost jobs, leaving scheduled publication untouched.
+-- SQL execution removes HTTP calls, caller-token handling, and service-key setup.
+CREATE EXTENSION IF NOT EXISTS pg_cron;
+DO $schedule$
+DECLARE v_job record;
+BEGIN
+  FOR v_job IN
+    SELECT jobid FROM cron.job
+     WHERE jobname IN ('boost-views', 'boost-views-quarter-hourly',
+                       'boost-views-every-30-minutes', 'ads-sl-virtual-views')
+        OR command ILIKE '%/functions/v1/boost-views%'
+  LOOP
+    PERFORM cron.unschedule(v_job.jobid);
+  END LOOP;
+  PERFORM cron.schedule('ads-sl-virtual-views', '2-59/15 * * * *',
+                       'SELECT public.apply_virtual_view_strategy();');
+END;
+$schedule$;
+COMMIT;
+
+-- Read-only checks after installation:
+SELECT jobname, schedule, active FROM cron.job WHERE jobname = 'ads-sl-virtual-views';
+SELECT count(*) AS tracked_ads, coalesce(sum(simulated_views), 0) AS simulated_views
+  FROM public.ad_virtual_view_state;

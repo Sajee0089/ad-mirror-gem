@@ -1,0 +1,165 @@
+import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+// Uses a disposable local PostgreSQL cluster, never the connected live project.
+// No npm dependency is needed. PostgreSQL's CLI tools must be on PATH.
+let dir: string;
+let started = false;
+const asRoot = process.getuid?.() === 0;
+const invoke = (binary: string, args: string[]) => execFileSync(
+  asRoot ? 'runuser' : binary,
+  asRoot ? ['-u', 'nobody', '--', binary, ...args] : args,
+  { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
+);
+const sql = (query: string) => invoke('psql', [
+  '-h', dir, '-p', '55439', '-U', 'test_owner', '-d', 'postgres',
+  '-X', '-A', '-t', '-v', 'ON_ERROR_STOP=1', '-c', query,
+]).trim();
+const result = () => JSON.parse(sql('SELECT public.apply_virtual_view_strategy()'));
+const ad = (badge: string, minutes: number, count = 10, status = 'approved') => sql(`
+  INSERT INTO public.ads(badge,approved_at,created_at,view_count,status)
+  VALUES ('${badge}', now() - interval '${minutes} minutes', now(), ${count}, '${status}')
+  RETURNING id;
+`);
+
+beforeAll(() => {
+  dir = mkdtempSync(join(tmpdir(), 'ads-sl-view-tests-'));
+  if (asRoot) execFileSync('chown', ['nobody:nogroup', dir]);
+  invoke('initdb', ['-D', join(dir, 'data'), '-A', 'trust', '-U', 'test_owner', '--no-locale']);
+  invoke('pg_ctl', ['-D', join(dir, 'data'), '-l', join(dir, 'postgres.log'), '-o',
+    `-F -h '' -k ${dir} -p 55439`, '-w', 'start']);
+  started = true;
+  sql(`
+    CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role BYPASSRLS;
+    CREATE TABLE public.ads (
+      id uuid PRIMARY KEY DEFAULT gen_random_uuid(), badge text, status text,
+      approved_at timestamptz, created_at timestamptz, view_count integer DEFAULT 0,
+      favorite_count integer DEFAULT 5
+    );
+    CREATE SCHEMA cron;
+    CREATE TABLE cron.job (jobid serial PRIMARY KEY, jobname text UNIQUE,
+      schedule text, active boolean DEFAULT true, command text);
+    CREATE FUNCTION cron.unschedule(integer) RETURNS boolean LANGUAGE sql AS
+      'WITH d AS (DELETE FROM cron.job WHERE jobid=$1 RETURNING *) SELECT count(*)>0 FROM d';
+    CREATE FUNCTION cron.schedule(text,text,text) RETURNS integer LANGUAGE sql AS
+      'INSERT INTO cron.job(jobname,schedule,command) VALUES ($1,$2,$3)
+       ON CONFLICT(jobname) DO UPDATE SET schedule=$2,command=$3 RETURNING jobid';
+    INSERT INTO cron.job(jobname,schedule,command) VALUES
+      ('boost-views-quarter-hourly','*/15 * * * *','legacy /functions/v1/boost-views'),
+      ('ads-sl-publish-scheduled','* * * * *','publication');
+  `);
+  // Only pg_cron's installation/transport is stubbed; the strategy is real SQL.
+  const migration = readFileSync(join(process.cwd(), 'sql/virtual-view-strategy.sql'), 'utf8')
+    .replace('CREATE EXTENSION IF NOT EXISTS pg_cron;', '');
+  sql(migration);
+  sql(migration); // Replay safely, without duplicate jobs or reset state.
+}, 30000);
+
+beforeEach(() => sql('TRUNCATE public.ads CASCADE;'));
+afterAll(() => {
+  if (started) invoke('pg_ctl', ['-D', join(dir, 'data'), '-m', 'immediate', '-w', 'stop']);
+  if (dir) rmSync(dir, { recursive: true, force: true });
+});
+
+it('uses 33–216 first-hour base views, Super 3× and VIP 6×, preserving existing views', () => {
+  for (const badge of ['nra', 'super', 'vip']) ad(badge, 15);
+  expect(result().boosted).toBe(3);
+  const rows = JSON.parse(sql(`SELECT json_agg(t) FROM (
+    SELECT badge, view_count, last_increment FROM public.ads
+    JOIN public.ad_virtual_view_state ON ad_id=id) t`));
+  for (const row of rows) {
+    const multiplier = row.badge === 'vip' ? 6 : row.badge === 'super' ? 3 : 1;
+    expect(row.last_increment % multiplier).toBe(0);
+    expect(row.last_increment / multiplier).toBeGreaterThanOrEqual(33);
+    expect(row.last_increment / multiplier).toBeLessThanOrEqual(216);
+    expect(row.view_count).toBe(10 + row.last_increment);
+  }
+  expect(new Set(rows.map(row => row.last_increment)).size).toBe(3);
+});
+
+it('waits for 15 minutes, includes the 60-minute milestone, then waits until 120 minutes', () => {
+  const id = ad('nra', 14);
+  expect(result().boosted).toBe(0);
+  for (const minutes of [15, 30, 45, 60]) {
+    sql(`UPDATE public.ads SET approved_at=now()-interval '${minutes} minutes' WHERE id='${id}';
+         UPDATE public.ad_virtual_view_state SET approved_at=(SELECT approved_at FROM public.ads WHERE id='${id}') WHERE ad_id='${id}';`);
+    expect(result().boosted).toBe(1);
+    expect(Number(sql(`SELECT last_slot FROM public.ad_virtual_view_state WHERE ad_id='${id}'`))).toBe(minutes / 15);
+    expect(result().boosted).toBe(0);
+  }
+  for (const minutes of [90, 119, 120, 179, 180]) {
+    sql(`UPDATE public.ads SET approved_at=now()-interval '${minutes} minutes' WHERE id='${id}';
+         UPDATE public.ad_virtual_view_state SET approved_at=(SELECT approved_at FROM public.ads WHERE id='${id}') WHERE ad_id='${id}';`);
+    expect(result().boosted).toBe(minutes === 120 || minutes === 180 ? 1 : 0);
+  }
+});
+
+it('uses 1200–8000 hourly base views with exact badge multipliers', () => {
+  for (const badge of ['nra', 'super', 'vip']) ad(badge, 120);
+  expect(result().boosted).toBe(3);
+  expect(Number(sql(`SELECT count(*) FROM public.ad_virtual_view_state s JOIN public.ads a ON a.id=s.ad_id
+    WHERE last_increment / CASE badge WHEN 'super' THEN 3 WHEN 'vip' THEN 6 ELSE 1 END BETWEEN 1200 AND 8000`))).toBe(3);
+  expect(result().boosted).toBe(0);
+});
+
+it('gives 100 ads distinct final increments and does not repeat their previous increments', () => {
+  sql(`INSERT INTO public.ads(badge,status,created_at,approved_at,view_count)
+    SELECT CASE WHEN i%3=0 THEN 'vip' WHEN i%3=1 THEN 'super' ELSE 'nra' END,
+      'approved',now(),now()-interval '15 minutes',0 FROM generate_series(1,100) i;`);
+  expect(result().boosted).toBe(100);
+  sql(`UPDATE public.ads SET approved_at=approved_at-interval '15 minutes';
+    UPDATE public.ad_virtual_view_state SET approved_at=approved_at-interval '15 minutes';`);
+  sql('CREATE TABLE previous_round AS SELECT ad_id,last_increment FROM public.ad_virtual_view_state;');
+  expect(result().boosted).toBe(100);
+  expect(Number(sql('SELECT count(DISTINCT last_increment) FROM public.ad_virtual_view_state'))).toBe(100);
+  expect(Number(sql(`SELECT count(*) FROM public.ad_virtual_view_state s JOIN previous_round p USING(ad_id)
+                    WHERE s.last_increment=p.last_increment`))).toBe(0);
+  sql('DROP TABLE previous_round;');
+});
+
+it('defers excess first-hour ads rather than repeating amounts or exceeding the range', () => {
+  sql(`INSERT INTO public.ads(badge,status,created_at,approved_at,view_count)
+    SELECT 'nra','approved',now(),now()-interval '20 minutes',0 FROM generate_series(1,200);`);
+  const batch = result();
+  expect(batch.boosted).toBe(184);
+  expect(batch.deferred).toBe(16);
+  expect(Number(sql('SELECT count(DISTINCT last_increment) FROM public.ad_virtual_view_state WHERE last_increment>0'))).toBe(184);
+});
+
+it('skips non-approved and future ads and leaves favorites unchanged', () => {
+  for (const status of ['pending', 'rejected', 'scheduled']) ad('vip', 120, 10, status);
+  ad('vip', -30);
+  ad('super', 120);
+  expect(result().boosted).toBe(1);
+  expect(Number(sql("SELECT count(*) FROM public.ads WHERE status<>'approved' AND view_count<>10"))).toBe(0);
+  expect(Number(sql('SELECT count(*) FROM public.ads WHERE favorite_count<>5'))).toBe(0);
+});
+
+it('adds to real views atomically and starts a new cadence after reapproval without resetting totals', () => {
+  const id = ad('vip', 20);
+  result();
+  const old = Number(sql(`SELECT view_count FROM public.ads WHERE id='${id}'`));
+  sql(`UPDATE public.ads SET view_count=view_count+1,approved_at=now()-interval '15 minutes' WHERE id='${id}';`);
+  expect(result().boosted).toBe(1);
+  expect(Number(sql(`SELECT view_count-last_increment FROM public.ads JOIN public.ad_virtual_view_state ON ad_id=id WHERE id='${id}'`))).toBe(old + 1);
+});
+
+it('does not create backlog bursts or overflow the integer counter', () => {
+  ad('nra', 10000);
+  ad('vip', 120, 2147483640);
+  expect(result()).toMatchObject({ boosted: 1, deferred: 1 });
+  expect(result().boosted).toBe(0);
+  expect(Number(sql('SELECT max(view_count) FROM public.ads'))).toBe(2147483640);
+});
+
+it('replaces only boost cron jobs and denies public mutation of bookkeeping', () => {
+  expect(sql("SELECT schedule FROM cron.job WHERE jobname='ads-sl-virtual-views'")).toBe('2-59/15 * * * *');
+  expect(sql("SELECT command FROM cron.job WHERE jobname='ads-sl-publish-scheduled'")).toBe('publication');
+  expect(Number(sql("SELECT count(*) FROM cron.job WHERE jobname='boost-views-quarter-hourly'"))).toBe(0);
+  expect(sql("SELECT has_function_privilege('anon','public.apply_virtual_view_strategy()','EXECUTE')")).toBe('f');
+  expect(sql("SELECT has_function_privilege('authenticated','public.apply_virtual_view_strategy()','EXECUTE')")).toBe('f');
+  expect(sql("SELECT relrowsecurity FROM pg_class WHERE oid='public.ad_virtual_view_state'::regclass")).toBe('t');
+});
