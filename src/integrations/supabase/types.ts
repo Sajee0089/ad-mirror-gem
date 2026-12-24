@@ -74,6 +74,48 @@ export type Database = {
           },
         ]
       }
+      ad_virtual_view_state: {
+        Row: {
+          ad_id: string
+          approved_at: string
+          created_at: string
+          last_boosted_at: string | null
+          last_increment: number
+          last_slot: number
+          simulated_views: number
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          ad_id: string
+          approved_at: string
+          created_at?: string
+          last_boosted_at?: string | null
+          last_increment?: number
+          last_slot?: number
+          simulated_views?: number
+          updated_at?: string
+        }
+        Update: {
+          ad_id?: string
+          approved_at?: string
+          created_at?: string
+          last_boosted_at?: string | null
+          last_increment?: number
+          last_slot?: number
+          simulated_views?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ad_virtual_view_state_ad_id_fkey"
+            columns: ["ad_id"]
+            isOneToOne: true
+            referencedRelation: "ads"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       ads: {
         Row: {
           additional_image_urls: string[]
@@ -255,6 +297,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      apply_virtual_view_strategy: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]
