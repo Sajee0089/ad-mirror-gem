@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
-import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { execFileSync, spawn } from 'node:child_process';
+import { mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -9,14 +9,18 @@ import { join } from 'node:path';
 let dir: string;
 let started = false;
 const asRoot = process.getuid?.() === 0;
-const invoke = (binary: string, args: string[]) => execFileSync(
-  asRoot ? 'runuser' : binary,
-  asRoot ? ['-u', 'nobody', '--', binary, ...args] : args,
-  { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
-);
+const invoke = (binary: string, args: string[]) => {
+  // Resolve packaged CLI symlinks so PostgreSQL finds its matching libraries.
+  const executable = realpathSync(execFileSync('which', [binary], { encoding: 'utf8' }).trim());
+  return execFileSync(
+    asRoot ? 'runuser' : executable,
+    asRoot ? ['-u', 'nobody', '--', executable, ...args] : args,
+    { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
+  );
+};
 const sql = (query: string) => invoke('psql', [
   '-h', dir, '-p', '55439', '-U', 'test_owner', '-d', 'postgres',
-  '-X', '-A', '-t', '-v', 'ON_ERROR_STOP=1', '-c', query,
+  '-X', '-A', '-t', '-q', '-v', 'ON_ERROR_STOP=1', '-c', query,
 ]).trim();
 const result = () => JSON.parse(sql('SELECT public.apply_virtual_view_strategy()'));
 const ad = (badge: string, minutes: number, count = 10, status = 'approved') => sql(`
@@ -153,6 +157,51 @@ it('does not create backlog bursts or overflow the integer counter', () => {
   expect(result()).toMatchObject({ boosted: 1, deferred: 1 });
   expect(result().boosted).toBe(0);
   expect(Number(sql('SELECT max(view_count) FROM public.ads'))).toBe(2147483640);
+});
+
+it('rolls back count additions and checkpoints together if an update fails', () => {
+  ad('super', 20);
+  sql(`CREATE FUNCTION public.fail_view_checkpoint() RETURNS trigger LANGUAGE plpgsql AS
+    $$ BEGIN IF NEW.last_slot>0 THEN RAISE EXCEPTION 'test rollback'; END IF; RETURN NEW; END $$;
+    CREATE TRIGGER fail_checkpoint BEFORE UPDATE ON public.ad_virtual_view_state
+      FOR EACH ROW EXECUTE FUNCTION public.fail_view_checkpoint();`);
+  try {
+    expect(() => result()).toThrow('test rollback');
+    expect(Number(sql('SELECT view_count FROM public.ads'))).toBe(10);
+    expect(Number(sql('SELECT count(*) FROM public.ad_virtual_view_state'))).toBe(0);
+  } finally {
+    sql('DROP TRIGGER fail_checkpoint ON public.ad_virtual_view_state; DROP FUNCTION public.fail_view_checkpoint();');
+  }
+  expect(result().boosted).toBe(1);
+});
+
+it('does not run a second batch while another transaction holds the strategy lock', async () => {
+  ad('nra', 20);
+  const executable = realpathSync(execFileSync('which', ['psql'], { encoding: 'utf8' }).trim());
+  const args = ['-h', dir, '-p', '55439', '-U', 'test_owner', '-d', 'postgres',
+    '-X', '-A', '-t', '-q', '-v', 'ON_ERROR_STOP=1'];
+  const holder = spawn(asRoot ? 'runuser' : executable,
+    asRoot ? ['-u', 'nobody', '--', executable, ...args] : args);
+  const closed = new Promise<void>((resolve, reject) => {
+    holder.on('error', reject);
+    holder.on('close', code => code === 0 ? resolve() : reject(new Error(`Lock holder exited ${code}`)));
+  });
+  const ready = new Promise<void>((resolve, reject) => {
+    let output = '';
+    holder.stdout.on('data', data => { output += data.toString(); if (output.includes('LOCK_HELD')) resolve(); });
+    holder.on('error', reject);
+    holder.stderr.on('data', data => reject(new Error(data.toString())));
+  });
+  holder.stdin.write("BEGIN; SELECT pg_advisory_xact_lock(610253,1); SELECT 'LOCK_HELD';\n");
+  try {
+    await ready;
+    expect(result()).toMatchObject({ boosted: 0, busy: true });
+    expect(Number(sql('SELECT view_count FROM public.ads'))).toBe(10);
+  } finally {
+    holder.stdin.end('ROLLBACK;\n\\q\n');
+    await closed;
+  }
+  expect(result().boosted).toBe(1);
 });
 
 it('replaces only boost cron jobs and denies public mutation of bookkeeping', () => {

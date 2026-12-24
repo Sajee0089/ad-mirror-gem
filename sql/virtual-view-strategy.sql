@@ -3,6 +3,7 @@
 -- No existing ads, authentication rules, UI, or real-view RPCs are replaced.
 -- The named job runs 96 times/day. First-hour milestones: 15/30/45/60 minutes;
 -- later milestones: 120/180/240/... minutes after approval.
+-- Each milestone is processed on the next tick, with up to 15 minutes delay.
 BEGIN;
 
 CREATE TABLE IF NOT EXISTS public.ad_virtual_view_state (
