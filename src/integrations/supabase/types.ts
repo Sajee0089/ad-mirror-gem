@@ -82,6 +82,7 @@ export type Database = {
           last_boosted_at: string | null
           last_increment: number
           last_slot: number
+          performance_factor: number | null
           simulated_views: number
           updated_at: string
         }
@@ -93,6 +94,7 @@ export type Database = {
           last_boosted_at?: string | null
           last_increment?: number
           last_slot?: number
+          performance_factor?: number | null
           simulated_views?: number
           updated_at?: string
         }
@@ -103,6 +105,7 @@ export type Database = {
           last_boosted_at?: string | null
           last_increment?: number
           last_slot?: number
+          performance_factor?: number | null
           simulated_views?: number
           updated_at?: string
         }
