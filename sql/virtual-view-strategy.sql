@@ -4,6 +4,9 @@
 -- The named job runs 96 times/day. First-hour milestones: 15/30/45/60 minutes;
 -- later milestones: 120/180/240/... minutes after approval.
 -- Each milestone is processed on the next tick, with up to 15 minutes delay.
+-- After 24 hours only NEW increments use 20% of the previous range.
+-- Randomly selected 20% of Super/VIP ads use a durable 25–65% performance
+-- factor. These are simulated promotional counts, not genuine visitor activity.
 BEGIN;
 
 CREATE TABLE IF NOT EXISTS public.ad_virtual_view_state (
@@ -20,6 +23,8 @@ GRANT ALL ON public.ad_virtual_view_state TO service_role;
 ALTER TABLE public.ad_virtual_view_state ENABLE ROW LEVEL SECURITY;
 -- Intentionally no public policies: only the scheduler/service role may access
 -- bookkeeping. Real visits continue through the existing increment_view_count.
+ALTER TABLE public.ad_virtual_view_state
+  ADD COLUMN IF NOT EXISTS performance_factor numeric;
 
 CREATE OR REPLACE FUNCTION public.apply_virtual_view_strategy()
 RETURNS jsonb
@@ -37,6 +42,8 @@ DECLARE
   v_multiplier integer;
   v_low integer;
   v_high integer;
+  v_scale numeric;
+  v_draw numeric;
   v_target integer;
   v_increment integer;
   v_used integer[] := ARRAY[]::integer[];
@@ -81,13 +88,27 @@ BEGIN
 
     v_multiplier := CASE lower(coalesce(v_ad.badge, 'nra'))
                       WHEN 'super' THEN 3 WHEN 'vip' THEN 6 ELSE 1 END;
-    v_low := CASE WHEN v_slot <= 4 THEN 33 ELSE 1200 END;
-    v_high := CASE WHEN v_slot <= 4 THEN 216 ELSE 8000 END;
+    -- Assign a stable per-ad profile once; never reset totals or checkpoints
+    -- on installation. Normal ads keep their original first-day ranges.
+    IF v_state.performance_factor IS NULL THEN
+      v_state.performance_factor := CASE
+        WHEN v_multiplier > 1 AND random() < 0.20
+          THEN 0.25 + random() * 0.40 ELSE 1 END;
+      UPDATE public.ad_virtual_view_state
+         SET performance_factor = v_state.performance_factor, updated_at = v_now
+       WHERE ad_id = v_ad.id;
+    END IF;
+    v_scale := v_state.performance_factor * CASE WHEN v_age > 86400 THEN 0.20 ELSE 1 END;
+    v_low := greatest(1, ceil((CASE WHEN v_slot <= 4 THEN 33 ELSE 1200 END) * v_scale)::integer);
+    v_high := greatest(v_low, floor((CASE WHEN v_slot <= 4 THEN 216 ELSE 8000 END) * v_scale)::integer);
 
-    -- Mix broad uniform draws and centre-weighted draws, without fixed steps,
-    -- rounding to hundreds, identical multipliers' seeds, or repeating patterns.
+    -- Independent uniform, low-biased, high-biased and centre-weighted draws
+    -- vary each update; no fixed sequence or shared random seed across ads.
+    v_draw := random();
     v_target := v_low + floor((v_high - v_low + 1) *
-      CASE WHEN random() < 0.7 THEN random()
+      CASE WHEN v_draw < 0.40 THEN random()
+           WHEN v_draw < 0.65 THEN random() * random()
+           WHEN v_draw < 0.90 THEN 1 - random() * random()
            ELSE (random() + random() + random()) / 3 END)::integer;
     v_target := least(v_high, v_target);
     v_increment := NULL;
@@ -98,7 +119,8 @@ BEGIN
      ORDER BY abs(candidate.base - v_target), random()
      LIMIT 1;
 
-    -- Only 184 base amounts exist in the first-hour range. If exhausted, defer
+    -- The original first-hour range has 184 amounts; slower profiles have fewer.
+    -- If the available distinct amounts are exhausted, defer
     -- an ad rather than duplicate another increment or exceed the agreed range.
     -- Missed ticks never cause a lump-sum backlog burst.
     IF v_increment IS NULL OR coalesce(v_ad.view_count, 0)::bigint + v_increment > 2147483647 THEN

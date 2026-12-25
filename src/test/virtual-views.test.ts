@@ -24,9 +24,11 @@ const sql = (query: string) => invoke('psql', [
 ]).trim();
 const result = () => JSON.parse(sql('SELECT public.apply_virtual_view_strategy()'));
 const ad = (badge: string, minutes: number, count = 10, status = 'approved') => sql(`
-  INSERT INTO public.ads(badge,approved_at,created_at,view_count,status)
+  WITH inserted AS (INSERT INTO public.ads(badge,approved_at,created_at,view_count,status)
   VALUES ('${badge}', now() - interval '${minutes} minutes', now(), ${count}, '${status}')
-  RETURNING id;
+  RETURNING id,approved_at)
+  INSERT INTO public.ad_virtual_view_state(ad_id,approved_at,performance_factor)
+  SELECT id,approved_at,1 FROM inserted RETURNING ad_id;
 `);
 
 beforeAll(() => {
@@ -113,6 +115,8 @@ it('gives 100 ads distinct final increments and does not repeat their previous i
   sql(`INSERT INTO public.ads(badge,status,created_at,approved_at,view_count)
     SELECT CASE WHEN i%3=0 THEN 'vip' WHEN i%3=1 THEN 'super' ELSE 'nra' END,
       'approved',now(),now()-interval '15 minutes',0 FROM generate_series(1,100) i;`);
+  sql(`INSERT INTO public.ad_virtual_view_state(ad_id,approved_at,performance_factor)
+       SELECT id,approved_at,1 FROM public.ads;`);
   expect(result().boosted).toBe(100);
   sql(`UPDATE public.ads SET approved_at=approved_at-interval '15 minutes';
     UPDATE public.ad_virtual_view_state SET approved_at=approved_at-interval '15 minutes';`);
@@ -168,7 +172,7 @@ it('rolls back count additions and checkpoints together if an update fails', () 
   try {
     expect(() => result()).toThrow('test rollback');
     expect(Number(sql('SELECT view_count FROM public.ads'))).toBe(10);
-    expect(Number(sql('SELECT count(*) FROM public.ad_virtual_view_state'))).toBe(0);
+    expect(Number(sql('SELECT last_slot FROM public.ad_virtual_view_state'))).toBe(0);
   } finally {
     sql('DROP TRIGGER fail_checkpoint ON public.ad_virtual_view_state; DROP FUNCTION public.fail_view_checkpoint();');
   }
@@ -211,4 +215,62 @@ it('replaces only boost cron jobs and denies public mutation of bookkeeping', ()
   expect(sql("SELECT has_function_privilege('anon','public.apply_virtual_view_strategy()','EXECUTE')")).toBe('f');
   expect(sql("SELECT has_function_privilege('authenticated','public.apply_virtual_view_strategy()','EXECUTE')")).toBe('f');
   expect(sql("SELECT relrowsecurity FROM pg_class WHERE oid='public.ad_virtual_view_state'::regclass")).toBe('t');
+});
+
+it('preserves first-day hourly ranges and reduces only NEW increments by 80% after 24 hours', () => {
+  for (const badge of ['nra', 'super', 'vip']) {
+    ad(badge, 1439, 500000);
+    ad(badge, 1441, 500000);
+  }
+  expect(result().boosted).toBe(6);
+  const rows = JSON.parse(sql(`SELECT json_agg(t) FROM (
+    SELECT badge,view_count,last_increment,extract(epoch FROM (now()-a.approved_at)) AS age
+    FROM public.ads a JOIN public.ad_virtual_view_state s ON s.ad_id=a.id) t`));
+  for (const row of rows) {
+    const multiplier = row.badge === 'vip' ? 6 : row.badge === 'super' ? 3 : 1;
+    const base = row.last_increment / multiplier;
+    expect(base).toBeGreaterThanOrEqual(row.age > 86400 ? 240 : 1200);
+    expect(base).toBeLessThanOrEqual(row.age > 86400 ? 1600 : 8000);
+    expect(row.view_count).toBe(500000 + row.last_increment);
+  }
+});
+
+it('retains hourly cadence and distinct increments for older ads with slower badge profiles', () => {
+  for (const badge of ['nra', 'super', 'vip']) ad(badge, 1501, 900000);
+  sql(`UPDATE public.ad_virtual_view_state SET performance_factor=0.4
+       WHERE ad_id IN (SELECT id FROM public.ads WHERE badge<>'nra');`);
+  expect(result().boosted).toBe(3);
+  expect(result().boosted).toBe(0);
+  expect(Number(sql('SELECT count(DISTINCT last_increment) FROM public.ad_virtual_view_state'))).toBe(3);
+  expect(Number(sql(`SELECT count(*) FROM public.ad_virtual_view_state s JOIN public.ads a ON a.id=s.ad_id
+    WHERE badge IN ('super','vip') AND last_increment / CASE badge WHEN 'vip' THEN 6 ELSE 3 END
+      BETWEEN 96 AND 640 AND view_count=900000+last_increment`))).toBe(2);
+});
+
+it('randomly assigns some but not all Super/VIP ads durable slower profiles, never normal ads', () => {
+  sql(`INSERT INTO public.ads(badge,status,created_at,approved_at)
+    SELECT CASE WHEN i%3=0 THEN 'nra' WHEN i%3=1 THEN 'super' ELSE 'vip' END,
+      'approved',now(),now()-interval '120 minutes' FROM generate_series(1,300) i;`);
+  sql('SELECT setseed(0.42); SELECT public.apply_virtual_view_strategy();');
+  const slow = Number(sql('SELECT count(*) FROM public.ad_virtual_view_state WHERE performance_factor<1'));
+  expect(slow).toBeGreaterThan(0);
+  expect(slow).toBeLessThan(200);
+  expect(Number(sql(`SELECT count(*) FROM public.ad_virtual_view_state s JOIN public.ads a ON a.id=s.ad_id
+    WHERE (badge='nra' AND performance_factor<>1)
+       OR (performance_factor<>1 AND performance_factor NOT BETWEEN 0.25 AND 0.65)`))).toBe(0);
+  const profiles = sql('SELECT ad_id,performance_factor FROM public.ad_virtual_view_state ORDER BY ad_id');
+  sql(`UPDATE public.ads SET approved_at=approved_at-interval '1 hour';
+       UPDATE public.ad_virtual_view_state SET approved_at=approved_at-interval '1 hour';`);
+  result();
+  expect(sql('SELECT ad_id,performance_factor FROM public.ad_virtual_view_state ORDER BY ad_id')).toBe(profiles);
+});
+
+it('reinstallation preserves accumulated totals and private checkpoints', () => {
+  ad('vip', 1501, 700000);
+  result();
+  const before = sql('SELECT view_count,last_slot,simulated_views,performance_factor FROM public.ads JOIN public.ad_virtual_view_state ON ad_id=id');
+  sql(readFileSync(join(process.cwd(), 'sql/virtual-view-strategy.sql'), 'utf8')
+    .replace('CREATE EXTENSION IF NOT EXISTS pg_cron;', ''));
+  expect(sql('SELECT view_count,last_slot,simulated_views,performance_factor FROM public.ads JOIN public.ad_virtual_view_state ON ad_id=id')).toBe(before);
+  expect(result().boosted).toBe(0);
 });

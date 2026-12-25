@@ -12,6 +12,7 @@ The latest request limits work to these critical SEO fixes; broader optional SEO
 
 ## Current request: view counts only
 - [x] Implement durable first-hour/older-ad timing, unique randomized increments, Super 3× and VIP 6×.
+- [x] Reduce new increments by 80% after 24 hours; add varied draws and durable randomly selected slower Super/VIP profiles.
 - [x] Keep design, authentication, ads, real-view tracking and all unrelated website behavior unchanged.
 - [x] Test the SQL strategy against an isolated PostgreSQL database and check compilation.
-- [ ] Activate in external Supabase — waits on the owner running the additive SQL, per the earlier manual-SQL requirement.
+- [ ] Activate the revised strategy in external Supabase — waits on the owner running the updated additive SQL, per the earlier manual-SQL requirement.
