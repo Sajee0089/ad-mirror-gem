@@ -22,3 +22,8 @@ The latest request limits work to these critical SEO fixes; broader optional SEO
 - [x] Prepare additive manual SQL adding low-volume simulated likes from new view increments only; preserve real saved-ad records and all unrelated behavior.
 - [x] Verify timing, fractional carry, preservation, retry safety and compilation (58 tests passed).
 - [ ] Activate in external Supabase — waits on owner running the attached SQL.
+
+## Current request: no approved ads left at zero likes
+- [x] Add one initial simulated like to approved zero/null-like ads without changing view cadence or real saved-ad records.
+- [ ] Test initial minimum, retries, existing checkpoints and unchanged real-save totals.
+- [ ] Activate in external Supabase — waits on owner running the revised manual SQL.

@@ -8,7 +8,8 @@
 -- Randomly selected 20% of Super/VIP ads use a durable 25–65% performance
 -- factor. These are simulated promotional counts, not genuine visitor activity.
 -- Simulated likes use 0.05–0.25% of each NEW simulated-view increment,
--- with a 40% zero-like draw and fractional carry. No historical backfill.
+-- with a 40% zero-like draw and fractional carry. Approved ads with zero likes
+-- receive one simulated initial like on the next tick; no historical ratio backfill.
 -- They add to favorite_count, but never create ad_favorites or user actions.
 -- Badge multipliers and aging are already in views; do not apply them twice.
 BEGIN;
@@ -65,6 +66,27 @@ BEGIN
   IF NOT pg_catalog.pg_try_advisory_xact_lock(610253, 1) THEN
     RETURN jsonb_build_object('boosted', 0, 'deferred', 0, 'busy', true);
   END IF;
+
+  -- Keep approved ads from remaining at zero, independently of view milestones.
+  -- This is a simulated counter only: never create a real saved-ad record.
+  FOR v_ad IN
+    SELECT a.id, coalesce(a.approved_at, a.created_at) AS approval
+      FROM public.ads a
+     WHERE a.status = 'approved' AND coalesce(a.favorite_count, 0) = 0
+       AND coalesce(a.approved_at, a.created_at) <= v_now
+     FOR UPDATE OF a SKIP LOCKED
+  LOOP
+    INSERT INTO public.ad_virtual_view_state (ad_id, approved_at)
+    VALUES (v_ad.id, v_ad.approval)
+    ON CONFLICT (ad_id) DO NOTHING;
+    UPDATE public.ads SET favorite_count = 1
+     WHERE id = v_ad.id AND status = 'approved' AND coalesce(favorite_count, 0) = 0;
+    IF NOT FOUND THEN CONTINUE; END IF;
+    UPDATE public.ad_virtual_view_state
+       SET simulated_likes = simulated_likes + 1, updated_at = v_now
+     WHERE ad_id = v_ad.id;
+    v_likes_added := v_likes_added + 1;
+  END LOOP;
 
   FOR v_ad IN
     SELECT a.id, a.badge, a.view_count, a.favorite_count,
@@ -139,7 +161,7 @@ BEGIN
     END IF;
 
     -- Low-volume independent draws: small counters can legitimately coincide.
-    -- Fractions carry forward without fabricating a minimum one-like update.
+    -- Fractions carry forward; the initial minimum is separate from this rate.
     v_like_rate := CASE WHEN random() < 0.40 THEN 0
                        ELSE 0.0005 + random() * 0.002 END;
     v_like_credit := v_state.like_fraction + v_increment * v_like_rate;

@@ -277,7 +277,7 @@ it('reinstallation preserves accumulated totals and private checkpoints', () => 
   expect(result().boosted).toBe(0);
 });
 
-it('adds small simulated likes only from new view increments, without historical backfill', () => {
+it('adds small simulated likes from new view increments without ratio backfill for existing positive totals', () => {
   for (const badge of ['nra', 'super', 'vip']) ad(badge, 1501, 900000);
   result();
   const rows = JSON.parse(sql(`SELECT json_agg(t) FROM (
@@ -313,6 +313,39 @@ it('caps simulated likes at integer capacity without blocking view updates', () 
   expect(result().boosted).toBe(1);
   expect(Number(sql('SELECT favorite_count FROM public.ads'))).toBe(2147483647);
   expect(Number(sql('SELECT simulated_likes FROM public.ad_virtual_view_state'))).toBe(0);
+});
+
+it('gives zero and null-like approved ads one simulated like before the first view milestone, without changing views', () => {
+  ad('nra', 1, 900000);
+  ad('super', 1, 900000);
+  sql(`UPDATE public.ads SET favorite_count=CASE WHEN badge='nra' THEN 0 ELSE NULL END;`);
+  expect(result()).toMatchObject({ boosted: 0, likes_added: 2 });
+  expect(Number(sql('SELECT count(*) FROM public.ads WHERE favorite_count=1 AND view_count=900000'))).toBe(2);
+  expect(Number(sql('SELECT count(*) FROM public.ad_virtual_view_state WHERE simulated_likes=1 AND last_slot=0 AND simulated_views=0'))).toBe(2);
+  expect(result()).toMatchObject({ boosted: 0, likes_added: 0 });
+  expect(Number(sql('SELECT sum(simulated_likes) FROM public.ad_virtual_view_state'))).toBe(2);
+});
+
+it('does not seed likes for unapproved or future ads and preserves positive existing counts', () => {
+  for (const status of ['pending', 'rejected', 'scheduled']) ad('vip', 1, 10, status);
+  ad('vip', -30);
+  sql('UPDATE public.ads SET favorite_count=0;');
+  ad('nra', 1);
+  expect(result()).toMatchObject({ boosted: 0, likes_added: 0 });
+  expect(Number(sql('SELECT count(*) FROM public.ads WHERE favorite_count=0'))).toBe(4);
+  expect(Number(sql("SELECT favorite_count FROM public.ads WHERE badge='nra'"))).toBe(5);
+});
+
+it('seeds older checkpointed ads only once and preserves their view cadence and real-save totals', () => {
+  ad('vip', 120, 800000);
+  result();
+  sql('UPDATE public.ads SET favorite_count=0; UPDATE public.ad_virtual_view_state SET simulated_likes=0;');
+  const before = sql('SELECT view_count,last_slot,simulated_views,last_increment FROM public.ads JOIN public.ad_virtual_view_state ON ad_id=id');
+  expect(result()).toMatchObject({ boosted: 0, likes_added: 1 });
+  expect(sql('SELECT view_count,last_slot,simulated_views,last_increment FROM public.ads JOIN public.ad_virtual_view_state ON ad_id=id')).toBe(before);
+  sql('UPDATE public.ads SET favorite_count=favorite_count+1;');
+  expect(result()).toMatchObject({ boosted: 0, likes_added: 0 });
+  expect(Number(sql('SELECT favorite_count-simulated_likes FROM public.ads JOIN public.ad_virtual_view_state ON ad_id=id'))).toBe(1);
 });
 
 
