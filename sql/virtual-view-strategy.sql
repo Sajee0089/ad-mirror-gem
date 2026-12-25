@@ -1,4 +1,4 @@
--- Ads SL: views only. Run the complete file once in your Supabase SQL Editor.
+-- Ads SL: simulated views and low-volume simulated likes. Run the complete file once in your Supabase SQL Editor.
 -- Generated increments are simulated activity, not actual visitor counts.
 -- No existing ads, authentication rules, UI, or real-view RPCs are replaced.
 -- The named job runs 96 times/day. First-hour milestones: 15/30/45/60 minutes;
@@ -7,6 +7,10 @@
 -- After 24 hours only NEW increments use 20% of the previous range.
 -- Randomly selected 20% of Super/VIP ads use a durable 25–65% performance
 -- factor. These are simulated promotional counts, not genuine visitor activity.
+-- Simulated likes use 0.05–0.25% of each NEW simulated-view increment,
+-- with a 40% zero-like draw and fractional carry. No historical backfill.
+-- They add to favorite_count, but never create ad_favorites or user actions.
+-- Badge multipliers and aging are already in views; do not apply them twice.
 BEGIN;
 
 CREATE TABLE IF NOT EXISTS public.ad_virtual_view_state (
@@ -24,7 +28,9 @@ ALTER TABLE public.ad_virtual_view_state ENABLE ROW LEVEL SECURITY;
 -- Intentionally no public policies: only the scheduler/service role may access
 -- bookkeeping. Real visits continue through the existing increment_view_count.
 ALTER TABLE public.ad_virtual_view_state
-  ADD COLUMN IF NOT EXISTS performance_factor numeric;
+  ADD COLUMN IF NOT EXISTS performance_factor numeric,
+  ADD COLUMN IF NOT EXISTS simulated_likes bigint NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS like_fraction numeric NOT NULL DEFAULT 0;
 
 CREATE OR REPLACE FUNCTION public.apply_virtual_view_strategy()
 RETURNS jsonb
@@ -46,6 +52,10 @@ DECLARE
   v_draw numeric;
   v_target integer;
   v_increment integer;
+  v_like_rate numeric;
+  v_like_credit numeric;
+  v_like_increment integer;
+  v_likes_added bigint := 0;
   v_used integer[] := ARRAY[]::integer[];
   v_boosted integer := 0;
   v_deferred integer := 0;
@@ -57,7 +67,7 @@ BEGIN
   END IF;
 
   FOR v_ad IN
-    SELECT a.id, a.badge, a.view_count,
+    SELECT a.id, a.badge, a.view_count, a.favorite_count,
            coalesce(a.approved_at, a.created_at) AS approval
       FROM public.ads a
      WHERE a.status = 'approved'
@@ -128,20 +138,32 @@ BEGIN
       CONTINUE;
     END IF;
 
+    -- Low-volume independent draws: small counters can legitimately coincide.
+    -- Fractions carry forward without fabricating a minimum one-like update.
+    v_like_rate := CASE WHEN random() < 0.40 THEN 0
+                       ELSE 0.0005 + random() * 0.002 END;
+    v_like_credit := v_state.like_fraction + v_increment * v_like_rate;
+    v_like_increment := least(floor(v_like_credit)::integer,
+      greatest(0, 2147483647::bigint - coalesce(v_ad.favorite_count, 0))::integer);
+
     UPDATE public.ads
-       SET view_count = coalesce(view_count, 0) + v_increment
+       SET view_count = coalesce(view_count, 0) + v_increment,
+           favorite_count = coalesce(favorite_count, 0) + v_like_increment
      WHERE id = v_ad.id AND status = 'approved';
     IF NOT FOUND THEN CONTINUE; END IF;
     UPDATE public.ad_virtual_view_state
        SET last_slot = v_slot, last_increment = v_increment,
            last_boosted_at = v_now,
-           simulated_views = simulated_views + v_increment, updated_at = v_now
+           simulated_views = simulated_views + v_increment,
+           simulated_likes = simulated_likes + v_like_increment,
+           like_fraction = v_like_credit - floor(v_like_credit), updated_at = v_now
      WHERE ad_id = v_ad.id;
     v_used := array_append(v_used, v_increment);
     v_boosted := v_boosted + 1;
+    v_likes_added := v_likes_added + v_like_increment;
   END LOOP;
 
-  RETURN jsonb_build_object('boosted', v_boosted, 'deferred', v_deferred, 'busy', false);
+  RETURN jsonb_build_object('boosted', v_boosted, 'deferred', v_deferred, 'likes_added', v_likes_added, 'busy', false);
 END;
 $function$;
 REVOKE ALL ON FUNCTION public.apply_virtual_view_strategy() FROM PUBLIC, anon, authenticated;

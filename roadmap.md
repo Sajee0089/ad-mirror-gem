@@ -16,3 +16,9 @@ The latest request limits work to these critical SEO fixes; broader optional SEO
 - [x] Keep design, authentication, ads, real-view tracking and all unrelated website behavior unchanged.
 - [x] Test the SQL strategy against an isolated PostgreSQL database and check compilation.
 - [ ] Activate the revised strategy in external Supabase — waits on the owner running the updated additive SQL, per the earlier manual-SQL requirement.
+
+
+## Current request: simulated likes tied to views
+- [x] Prepare additive manual SQL adding low-volume simulated likes from new view increments only; preserve real saved-ad records and all unrelated behavior.
+- [x] Verify timing, fractional carry, preservation, retry safety and compilation (58 tests passed).
+- [ ] Activate in external Supabase — waits on owner running the attached SQL.

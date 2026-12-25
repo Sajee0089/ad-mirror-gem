@@ -137,13 +137,13 @@ it('defers excess first-hour ads rather than repeating amounts or exceeding the 
   expect(Number(sql('SELECT count(DISTINCT last_increment) FROM public.ad_virtual_view_state WHERE last_increment>0'))).toBe(184);
 });
 
-it('skips non-approved and future ads and leaves favorites unchanged', () => {
+it('skips non-approved and future ads and leaves their favorites unchanged', () => {
   for (const status of ['pending', 'rejected', 'scheduled']) ad('vip', 120, 10, status);
   ad('vip', -30);
   ad('super', 120);
   expect(result().boosted).toBe(1);
   expect(Number(sql("SELECT count(*) FROM public.ads WHERE status<>'approved' AND view_count<>10"))).toBe(0);
-  expect(Number(sql('SELECT count(*) FROM public.ads WHERE favorite_count<>5'))).toBe(0);
+  expect(Number(sql("SELECT count(*) FROM public.ads WHERE (status<>'approved' OR approved_at>now()) AND favorite_count<>5"))).toBe(0);
 });
 
 it('adds to real views atomically and starts a new cadence after reapproval without resetting totals', () => {
@@ -173,6 +173,8 @@ it('rolls back count additions and checkpoints together if an update fails', () 
     expect(() => result()).toThrow('test rollback');
     expect(Number(sql('SELECT view_count FROM public.ads'))).toBe(10);
     expect(Number(sql('SELECT last_slot FROM public.ad_virtual_view_state'))).toBe(0);
+    expect(Number(sql('SELECT favorite_count FROM public.ads'))).toBe(5);
+    expect(Number(sql('SELECT simulated_likes FROM public.ad_virtual_view_state'))).toBe(0);
   } finally {
     sql('DROP TRIGGER fail_checkpoint ON public.ad_virtual_view_state; DROP FUNCTION public.fail_view_checkpoint();');
   }
@@ -273,4 +275,57 @@ it('reinstallation preserves accumulated totals and private checkpoints', () => 
     .replace('CREATE EXTENSION IF NOT EXISTS pg_cron;', ''));
   expect(sql('SELECT view_count,last_slot,simulated_views,performance_factor FROM public.ads JOIN public.ad_virtual_view_state ON ad_id=id')).toBe(before);
   expect(result().boosted).toBe(0);
+});
+
+it('adds small simulated likes only from new view increments, without historical backfill', () => {
+  for (const badge of ['nra', 'super', 'vip']) ad(badge, 1501, 900000);
+  result();
+  const rows = JSON.parse(sql(`SELECT json_agg(t) FROM (
+    SELECT favorite_count,simulated_likes,last_increment,like_fraction
+    FROM public.ads JOIN public.ad_virtual_view_state ON ad_id=id) t`));
+  for (const row of rows) {
+    expect(row.simulated_likes).toBeGreaterThanOrEqual(0);
+    expect(row.simulated_likes).toBeLessThanOrEqual(Math.floor(row.last_increment * 0.0025));
+    expect(row.favorite_count).toBe(5 + row.simulated_likes);
+    expect(Number(row.like_fraction)).toBeGreaterThanOrEqual(0);
+    expect(Number(row.like_fraction)).toBeLessThan(1);
+  }
+  const before = sql('SELECT favorite_count,simulated_likes,like_fraction FROM public.ads JOIN public.ad_virtual_view_state ON ad_id=id ORDER BY id');
+  expect(result().boosted).toBe(0);
+  expect(sql('SELECT favorite_count,simulated_likes,like_fraction FROM public.ads JOIN public.ad_virtual_view_state ON ad_id=id ORDER BY id')).toBe(before);
+});
+
+it('allows zero-like rounds, carries fractions and preserves real saves and existing totals', () => {
+  const id = ad('nra', 15);
+  result();
+  expect(Number(sql('SELECT favorite_count FROM public.ads'))).toBe(5);
+  sql(`UPDATE public.ads SET favorite_count=favorite_count+1,
+    approved_at=approved_at-interval '15 minutes' WHERE id='${id}';
+    UPDATE public.ad_virtual_view_state SET approved_at=approved_at-interval '15 minutes',like_fraction=0.99;`);
+  sql('SELECT setseed(0.123); SELECT public.apply_virtual_view_strategy();');
+  expect(Number(sql('SELECT favorite_count-simulated_likes FROM public.ads JOIN public.ad_virtual_view_state ON ad_id=id'))).toBe(6);
+  expect(Number(sql('SELECT like_fraction FROM public.ad_virtual_view_state'))).toBeLessThan(1);
+});
+
+it('caps simulated likes at integer capacity without blocking view updates', () => {
+  ad('vip',120);
+  sql('UPDATE public.ads SET favorite_count=2147483647');
+  expect(result().boosted).toBe(1);
+  expect(Number(sql('SELECT favorite_count FROM public.ads'))).toBe(2147483647);
+  expect(Number(sql('SELECT simulated_likes FROM public.ad_virtual_view_state'))).toBe(0);
+});
+
+
+it('distributes hourly simulated likes with zero rounds and different positive amounts', () => {
+  sql(`INSERT INTO public.ads(badge,status,created_at,approved_at)
+    SELECT 'vip','approved',now(),now()-interval '120 minutes' FROM generate_series(1,60);
+    INSERT INTO public.ad_virtual_view_state(ad_id,approved_at,performance_factor)
+    SELECT id,approved_at,1 FROM public.ads;`);
+  sql('SELECT setseed(0.42); SELECT public.apply_virtual_view_strategy();');
+  expect(Number(sql('SELECT count(*) FROM public.ad_virtual_view_state WHERE simulated_likes=0'))).toBeGreaterThan(0);
+  expect(Number(sql('SELECT count(DISTINCT simulated_likes) FROM public.ad_virtual_view_state WHERE simulated_likes>0'))).toBeGreaterThan(1);
+  const before = sql('SELECT favorite_count,simulated_likes,like_fraction FROM public.ads JOIN public.ad_virtual_view_state ON ad_id=id ORDER BY id');
+  sql(readFileSync(join(process.cwd(), 'sql/virtual-view-strategy.sql'), 'utf8')
+    .replace('CREATE EXTENSION IF NOT EXISTS pg_cron;', ''));
+  expect(sql('SELECT favorite_count,simulated_likes,like_fraction FROM public.ads JOIN public.ad_virtual_view_state ON ad_id=id ORDER BY id')).toBe(before);
 });
