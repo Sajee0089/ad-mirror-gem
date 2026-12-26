@@ -81,15 +81,6 @@ const Auth = () => {
   return (
     <div className="min-h-screen bg-background flex items-center justify-center p-4">
       <div className="w-full max-w-md">
-        {isLogin && (
-          <div className="mb-4 rounded-lg border border-border bg-card p-4 text-center">
-            <p lang="si" className="text-sm font-medium leading-relaxed">දැන්වීම් පළකිරීම සඳහා පහත Whatsapp අංකය ඔස්සේ අපව සම්බන්ධ කරගන්න..</p>
-            <a href="https://wa.me/94789663179" target="_blank" rel="noopener noreferrer"
-              className="mt-1 inline-block py-2 font-semibold text-primary hover:underline">
-              WhatsApp: +94 78 966 3179
-            </a>
-          </div>
-        )}
         <Button variant="ghost" onClick={() => navigate("/")} className="mb-6">
           <ArrowLeft className="w-4 h-4 mr-2" /> Back to Home
         </Button>
