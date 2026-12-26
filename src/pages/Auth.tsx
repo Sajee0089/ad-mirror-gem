@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -14,7 +14,6 @@ const Auth = () => {
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
-  const fromPublish = useLocation().state?.fromPublish === true;
 
   useEffect(() => {
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
@@ -82,10 +81,7 @@ const Auth = () => {
   return (
     <div className="min-h-screen bg-background flex items-center justify-center p-4">
       <div className="w-full max-w-md">
-        <Button variant="ghost" onClick={() => navigate("/")} className="mb-6">
-          <ArrowLeft className="w-4 h-4 mr-2" /> Back to Home
-        </Button>
-        {fromPublish && (
+        {isLogin && (
           <div className="mb-4 rounded-lg border border-border bg-card p-4 text-center">
             <p lang="si" className="text-sm font-medium leading-relaxed">දැන්වීම් පළකිරීම සඳහා පහත Whatsapp අංකය ඔස්සේ අපව සම්බන්ධ කරගන්න..</p>
             <a href="https://wa.me/94789663179" target="_blank" rel="noopener noreferrer"
@@ -94,6 +90,9 @@ const Auth = () => {
             </a>
           </div>
         )}
+        <Button variant="ghost" onClick={() => navigate("/")} className="mb-6">
+          <ArrowLeft className="w-4 h-4 mr-2" /> Back to Home
+        </Button>
         <Card className="border-border shadow-lg">
           <CardHeader className="text-center">
             <div className="w-12 h-12 rounded-full bg-primary mx-auto mb-3 flex items-center justify-center text-primary-foreground font-bold text-xl">
