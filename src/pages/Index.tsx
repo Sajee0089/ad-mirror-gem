@@ -1,3 +1,4 @@
+import GuideLinks from "@/components/GuideLinks";
 import { watchPublications } from "@/lib/watchPublications";
 import { collectionSchemas, listingBrowse, listingMeta, PAGE_SIZE, pageFrom } from "@/lib/searchPages";
 import { getAdultBaseUrl, MAIN_SITE_URL } from "@/config/categories";
@@ -377,6 +378,7 @@ const Index = () => {
                   </div>
                 </div>
               )}
+              {currentPage === 1 && <GuideLinks />}
               <div>
                 <h2 className="font-semibold text-foreground mb-1">How to post a free ad</h2>
                 <p>Choose a category and district, add a clear title and your own photos, then submit your ad for review.

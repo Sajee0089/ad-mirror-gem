@@ -309,3 +309,25 @@ describe("public search pages", () => {
     }
   });
 });
+
+describe("catalog discovery", () => {
+  it("links recent guides and converts known URLs without interpreting arbitrary HTML", async () => {
+    const blogs = Array.from({length: 5}, (_, i) => ({ ...article, slug: "guide-" + i,
+      content: 'Read "Colombo listings" (https://www.ads-sl.com/district/colombo). [Spas](https://www.ads-sl.com/spa-ads) https://www.ads-sl.com/. <script>bad()</script> https://www.ads-sl.com/admin https://www.ads-sl.com.evil.test/' }));
+    const render = async (path: string) => read((await renderRoute(path, shell, { ads: [ad], blogs })).html);
+    const home = await render("/");
+    expect(home.querySelectorAll('a[href^="/blog/"]')).toHaveLength(3);
+    const doc = await render("/blog/guide-0");
+    expect(doc.querySelectorAll('a[href^="/blog/"]')).toHaveLength(3);
+    expect(doc.querySelector('a[href="/blog/guide-0"]')).toBeNull();
+    expect(Array.from(doc.querySelectorAll("article a"), a => a.getAttribute("href"))).toEqual(["/district/colombo", "/spa-ads", "/"]);
+    expect(doc.querySelector("article a")?.textContent).toBe("Colombo listings");
+    expect(doc.querySelector("article script")).toBeNull();
+  });
+  it("does not advertise a later counter timestamp as a content change", () => {
+    const parts = sitemapParts([{ ...ad, approved_at:"2026-10-05", updated_at:"2026-12-25" }], []);
+    const xml = serializeSitemap("ads-1", parts).xml;
+    expect(xml).toContain(ad.slug);
+    expect(xml).not.toContain("lastmod");
+  });
+});

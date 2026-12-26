@@ -1,3 +1,4 @@
+import { articleParts, guideLinks, type Guide } from "../src/lib/guideLinks.js";
 import type { ServerResponse } from "node:http";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -100,6 +101,16 @@ function browseLinks(browse: ReturnType<typeof listingBrowse>, category: string 
   return links.length ? '<nav aria-label="Browse listings">' + heading + links.join(" · ") + "</nav>" : "";
 }
 
+async function guideNav(snapshot?: Snapshot, current?: string) {
+  const posts = snapshot?.blogs ?? await fetchSupabase<Guide>(
+    "blog_posts?select=slug,title&order=created_at.desc,id.asc&limit=4"
+  ).catch(() => []);
+  const links = guideLinks(posts, current);
+  if (!links.length) return "";
+  return "<section><h2>" + (current ? "More guides" : "Latest guides") + "</h2><ul>" +
+    links.map(({href, text}) => "<li>" + anchor(href, text) + "</li>").join("") + "</ul></section>";
+}
+
 function blogTime(stamp?: string) {
   const date = publishedDate(stamp);
   return date ? `<time datetime="${date.iso}">${esc(date.label)}</time>` : "";
@@ -133,11 +144,14 @@ async function buildPage(route: string, snapshot?: Snapshot): Promise<Page> {
         canonical: MAIN_SITE_URL + "/blog", noIndex: !items.length, schemas: [blogListSchema(blogs)],
         body: items.length ? "<ul>" + items.join("") + "</ul>" : "" };
     }
+    const more = guideNav(snapshot, slug);
     const post = snapshot ? snapshot.blogs.find((b) => b.slug === slug)
       : (await fetchSupabase<BlogRow>(BLOG_QUERY + "&slug=eq." + encodeURIComponent(slug) + "&limit=1"))[0];
     if (!post || post.slug !== slug) return missing(path);
     return { ...blogMeta(post), h1: post.title, intro: post.excerpt || "",
-      body: blogTime(post.created_at) + '<article style="white-space:pre-wrap">' + esc(post.content) + "</article>"
+      body: blogTime(post.created_at) + '<article style="white-space:pre-wrap">'
+        + articleParts(post.content || "").map(({href, text}) => href ? anchor(href, text) : esc(text)).join("")
+        + "</article>" + await more
         + anchor("/", BROWSE_LABEL) + " · " + anchor("/blog", "All guides") };
   }
 
@@ -148,6 +162,7 @@ async function buildPage(route: string, snapshot?: Snapshot): Promise<Page> {
   if (first === "district" && !district) return missing(path);
   if (first && !isAd && first !== "district" && (!group || (second && !district))) return missing(path);
 
+  const guides = !first && page === 1 ? guideNav(snapshot) : "";
   const rows = (snapshot?.ads ?? await activeAds()).filter((a) =>
     validSlug(a.slug) && (!a.status || a.status === "approved"));
   if (isAd) {
@@ -193,7 +208,7 @@ async function buildPage(route: string, snapshot?: Snapshot): Promise<Page> {
     intro: empty ? "No current listings here. Browse other areas or post a free ad." : meta.description,
     noIndex: empty || Boolean(district && group && browse.distinctCount < MIN_LOCAL_LISTINGS),
     body: empty ? anchor("/", "Browse current ads")
-      : adLinks(pageRows) + pagination(path, page, total) + browseLinks(browse, category, district || null),
+      : adLinks(pageRows) + pagination(path, page, total) + browseLinks(browse, category, district || null) + await guides,
     schemas: collectionSchemas(meta, pageRows, page, district || null, category, getCanonicalBase(true)),
   };
 }

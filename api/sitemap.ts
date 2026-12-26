@@ -39,7 +39,11 @@ export function sitemapParts(rows: Ad[], blogs: Post[]) {
     const adult = Boolean(categoryByName(ad.category)?.adult);
     if (isThin(ad) || getCanonicalBase(adult) !== MAIN_SITE_URL) continue;
     const part = adult ? "adult" : "ads-" + (Math.floor(standard++ / 10000) + 1);
-    add(part, entry("/ad/" + encodeURIComponent(ad.slug!), ad.updated_at || ad.approved_at));
+    // Views and favourites can touch updated_at. Omit optional lastmod if
+    // we cannot distinguish a later edit from a counter update.
+    const published = toIsoDate(ad.approved_at);
+    const updated = toIsoDate(ad.updated_at);
+    add(part, entry("/ad/" + encodeURIComponent(ad.slug!), !updated || updated === published ? published : null));
   }
   for (const district of API_DISTRICTS) {
     if (counts.has(district)) add("districts", entry("/district/" + districtToSlug(district)));
@@ -94,7 +98,8 @@ export async function buildSitemapXml(type: string) {
   }
 }
 
-export default async function handler(req: any, res: any) {
+type SitemapResponse = { statusCode: number; setHeader(name: string, value: string): void; end(xml: string): void };
+export default async function handler(req: { query?: { type?: string | string[] } }, res: SitemapResponse) {
   const { status, xml } = await buildSitemapXml(String(req.query?.type || "index").replace(/\.xml$/i, ""));
   res.statusCode = status;
   res.setHeader("Content-Type", "application/xml; charset=utf-8");

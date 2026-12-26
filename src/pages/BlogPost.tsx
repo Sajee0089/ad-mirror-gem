@@ -1,3 +1,5 @@
+import GuideLinks from "@/components/GuideLinks";
+import { articleParts } from "@/lib/guideLinks";
 import { useEffect, useState } from "react";
 import { useParams, Link } from "react-router-dom";
 import { Helmet } from "react-helmet-async";
@@ -139,8 +141,9 @@ const BlogPost = () => {
         )}
 
         <div className="prose prose-sm max-w-none text-foreground leading-relaxed whitespace-pre-wrap">
-          {post.content}
+          {articleParts(post.content).map(({ href, text }, i) => href ? <Link key={i} to={href} className="text-primary underline">{text}</Link> : text)}
         </div>
+        <GuideLinks current={post.slug} />
         <nav className="mt-8 flex flex-wrap gap-4 text-sm text-primary" aria-label="More on Ads SL">
           <Link to="/">{BROWSE_LABEL}</Link>
           <Link to="/posting-rules">Posting rules</Link>
