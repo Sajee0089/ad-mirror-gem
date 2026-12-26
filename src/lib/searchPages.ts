@@ -4,11 +4,17 @@ import { districts } from "../data/districts.js";
 
 export const PAGE_SIZE = 15;
 export const MIN_LOCAL_LISTINGS = 3;
-export const HOME_HEADING = "SL Ads – Free Classified Ads in Sri Lanka";
-export const BLOG_TITLE = "Sri Lanka Classified Ads Guide | Ads SL Blog";
-export const BLOG_DESCRIPTION = "Learn how to post an ad, compare local listings and contact advertisers safely on Ads SL.";
+export const HOME_TITLE = "SL Ads | Browse Sri Lanka Ads by District";
+export const HOME_HEADING = "SL Ads – Free Classifieds in Sri Lanka";
+export const BLOG_TITLE = "Sri Lanka Ads Guide | Posting & Safety Tips from Ads SL";
+export const BLOG_DESCRIPTION = "Learn how to post a free classified ad in Sri Lanka, compare local listings and spot common scams before you contact an advertiser.";
+export const BROWSE_LABEL = "Browse Sri Lanka ads by district";
 export const INDEX_ROBOTS = "index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1";
 export const DEFAULT_IMAGE = MAIN_SITE_URL + "/logo.jpg";
+const publisher = {
+  "@type": "Organization", "@id": MAIN_SITE_URL + "/#organization",
+  name: "Ads SL", alternateName: "SL Ads", url: MAIN_SITE_URL + "/", logo: DEFAULT_IMAGE,
+};
 
 export const staticPages = {
   "/about": {
@@ -88,12 +94,12 @@ export function deduplicateAds<T extends {
   });
 }
 
-// The server and the interactive homepage must describe the same public inventory.
-// Keep feed order separate from the district counts used in the search snippet.
-export function homeBrowse(rows: Listing[]) {
+// Only use categories and places in this page's public inventory. Ranking the
+// locations for the snippet must never re-order the ads themselves.
+export function listingBrowse(rows: Listing[]) {
   const counts = new Map<string, number>();
-  for (const ad of deduplicateAds(rows)) {
-    if (!validSlug(ad.slug)) continue;
+  const distinct = deduplicateAds(rows.filter(a => validSlug(a.slug)));
+  for (const ad of distinct) {
     for (const key of [ad.category, ad.location, ad.location && ad.location + "/" + ad.category]) {
       if (key) counts.set(key, (counts.get(key) || 0) + 1);
     }
@@ -115,11 +121,11 @@ export function homeBrowse(rows: Listing[]) {
   ].filter(Boolean).slice(0, 2);
   const topic = topics.join(" and ") || "classified ads";
   const popular = [...places].sort((a, b) => counts.get(b)! - counts.get(a)!).slice(0, 2);
-  const where = popular.length ? "in " + popular.join(" and ") : "by category";
+  const where = popular.length ? ", including " + popular.join(" and ") + "," : "";
   return {
-    categories, areas, local,
+    categories, areas, local, topic, distinctCount: distinct.length,
     tagline: "Find " + topic + " in Sri Lanka.",
-    description: "Browse " + topic + " in Sri Lanka. Explore listings " + where + " or post a free ad on Ads SL.",
+    description: "Find " + topic + " on Ads SL. Browse Sri Lanka ads by district" + where + " or post a free ad.",
   };
 }
 
@@ -131,7 +137,30 @@ export function breadcrumbs(items: [string, string][]) {
   };
 }
 
-export function listingMeta(category: string | null, district: string | null, page: number, base = MAIN_SITE_URL, home?: ReturnType<typeof homeBrowse>) {
+function categoryDescription(category: string, place: string) {
+  switch (category) {
+    case "Spa":
+      return `Browse spa ads in ${place}. Compare massage and wellness services by location, then check rates and opening hours with the provider.`;
+    case "Rooms":
+      return `Find rooms for rent in ${place}. Compare locations, ask about daily or monthly rates and confirm what the rent includes before you visit.`;
+    case "Marriage Proposals":
+      return `Browse marriage proposals in ${place} from individuals and families. Read each profile and protect your privacy when you reply.`;
+    case "Girls Personal":
+      return `Browse personal ads posted by women in ${place}. Read each introduction and check the location before replying. For adults only.`;
+    case "Boys Personal":
+      return `Browse personal ads posted by men in ${place}. Compare profiles and locations, and keep personal details private when you reply. For adults only.`;
+    case "Shemale Personal":
+      return `Read adult personal ads in ${place}. Check each introduction and location, respect privacy and use the safety tips before contacting an advertiser.`;
+    case "Live Cam":
+      return `Browse live cam ads in ${place}. Read the listing terms and protect your privacy. Avoid advance payments and sharing private images. For adults only.`;
+    case "Toys & Accessories":
+      return `Browse adult wellness products and accessories in ${place}. Compare product descriptions and confirm stock and delivery with the seller.`;
+    default:
+      return `Browse ${category.toLowerCase()} listings in ${place} or post your own free classified ad on Ads SL.`;
+  }
+}
+
+export function listingMeta(category: string | null, district: string | null, page: number, base = MAIN_SITE_URL, browse?: ReturnType<typeof listingBrowse>) {
   const group = CATEGORIES.find((c) => c.name === category);
   const place = district || "Sri Lanka";
   const label = category === "Rooms" ? "Rooms for Rent" : category === "Marriage Proposals"
@@ -142,17 +171,17 @@ export function listingMeta(category: string | null, district: string | null, pa
     : district ? "/district/" + districtSlug(district) : "/";
   const suffix = page > 1 ? " – Page " + page : "";
   const canonical = base + pagePath(path, page);
-  const isHome = !category && !district;
-  let description = home?.description || "Browse classified ads in Sri Lanka by district or category and post a free ad on Ads SL.";
+  let title = HOME_TITLE;
+  let description = browse?.description || "Browse Sri Lanka ads by district and category or post a free classified ad on Ads SL.";
   if (group) {
-    description = category === "Spa"
-      ? `Browse spa ads in ${place}. Compare locations and advertised services, then confirm prices and opening hours directly with the provider.`
-      : `Browse ${label.toLowerCase()} in ${place}. Check listing details and contact advertisers directly, or post your own classified ad on Ads SL.`;
+    title = h1 + (group.name === "Spa" ? " – Massage & Wellness" : "") + " | Ads SL";
+    description = categoryDescription(group.name, place);
   } else if (district) {
-    description = `See the latest ads in ${district} District, Sri Lanka. Browse by category, check each advertiser’s location or post a free local ad on Ads SL.`;
+    title = `SL Ads in ${district} | Local Classifieds`;
+    description = `Find ${browse?.topic || "classified ads"} in ${district} District, Sri Lanka. Browse the latest local listings by category or post a free ad on Ads SL.`;
   }
   return {
-    title: isHome ? "SL Ads | Free Classified Ads in Sri Lanka" + suffix : h1 + suffix + " | Ads SL", h1, canonical,
+    title: title + suffix, h1, canonical,
     description: truncate(description, 155 - suffix.length) + suffix,
     isAdult: Boolean(group?.adult),
   };
@@ -169,10 +198,11 @@ export function collectionSchemas(
   }));
   const result: object[] = [];
   if (!category && !district && page === 1) {
+    result.push({ "@context": "https://schema.org", ...publisher });
     result.push({
-      "@context": "https://schema.org", "@type": "WebSite", name: "Ads SL",
+      "@context": "https://schema.org", "@type": "WebSite", "@id": MAIN_SITE_URL + "/#website", name: "Ads SL",
       alternateName: ["SL Ads", "ads-sl.com"], url: MAIN_SITE_URL + "/",
-      publisher: { "@type": "Organization", name: "Ads SL", url: MAIN_SITE_URL + "/", logo: DEFAULT_IMAGE },
+      publisher: { "@id": publisher["@id"] },
     });
   } else if (category || district) {
     const trail: [string, string][] = [];
@@ -210,7 +240,9 @@ export function relatedListings<T extends Listing>(rows: T[], current: Listing) 
 }
 
 function snippetText(value: string) {
-  return value.replace(/(^|[^0-9])(?:\+?94|0)(?:[ .-]?\d){9}(?!\d)/g, "$1")
+  return value.replace(/\b(?:https?:\/\/)?(?:wa\.me|api\.whatsapp\.com)\/\S+/gi, "")
+    .replace(/[^\s@]+@[^\s@]+\.[^\s@]+/g, "")
+    .replace(/(^|[^0-9])(?:\+?94|0)(?:[ .()-]*\d){9}(?!\d)/g, "$1")
     .replace(/\s+/g, " ").trim();
 }
 
@@ -223,7 +255,13 @@ export function adMeta(ad: Listing, base = MAIN_SITE_URL) {
   const hasPlace = local && short.toLowerCase().includes(local.toLowerCase());
   const suffix = local && !hasPlace ? " in " + local : "";
   const title = truncate(heading, 62 - suffix.length) + suffix + " | Ads SL";
-  const description = truncate(snippetText(ad.description || "") || heading + suffix + " on Ads SL.", 155);
+  const details = snippetText(ad.description || "") || heading;
+  const kind = group?.name === "Rooms" ? "Room for rent"
+    : group?.name === "Marriage Proposals" ? "Marriage proposal"
+    : group ? group.name + " ad" : "Classified ad";
+  const context = local && !details.toLowerCase().includes(local.toLowerCase())
+    ? kind + " in " + local + ". " : "";
+  const description = truncate(context + details, 155);
   const published = publishedDate(ad.approved_at);
   const trail: [string, string][] = [];
   if (local) trail.push([local, MAIN_SITE_URL + "/district/" + districtSlug(local)]);
@@ -232,10 +270,24 @@ export function adMeta(ad: Listing, base = MAIN_SITE_URL) {
     title, description, canonical, ogImage: ad.image_url || DEFAULT_IMAGE,
     isAdult: Boolean(group?.adult), noIndex: isThin(ad),
     schemas: [
-      { "@context": "https://schema.org", "@type": "WebPage", name: ad.title,
+      { "@context": "https://schema.org", "@type": "WebPage", name: heading,
         description, url: canonical, image: ad.image_url || undefined, datePublished: published?.iso },
-      breadcrumbs([...trail, [ad.title, canonical]]),
+      breadcrumbs([...trail, [heading, canonical]]),
     ],
+  };
+}
+
+export function blogListSchema(blogs: { slug: string; title: string }[]) {
+  return {
+    "@context": "https://schema.org", "@type": "CollectionPage",
+    name: "Ads SL Blog", description: BLOG_DESCRIPTION, url: MAIN_SITE_URL + "/blog",
+    mainEntity: {
+      "@type": "ItemList",
+      itemListElement: blogs.filter(b => validSlug(b.slug)).map((b, i) => ({
+        "@type": "ListItem", position: i + 1, name: b.title,
+        url: MAIN_SITE_URL + "/blog/" + encodeURIComponent(b.slug),
+      })),
+    },
   };
 }
 
@@ -245,16 +297,25 @@ export function blogMeta(post: {
 }) {
   const canonical = MAIN_SITE_URL + "/blog/" + encodeURIComponent(post.slug);
   const description = truncate(post.excerpt?.trim() || post.content || post.title, 155);
+  const published = publishedDate(post.created_at);
+  const modified = publishedDate(post.updated_at);
+  const author = post.author?.trim();
+  // Some authors already include our site name. Keep the informative end of
+  // the headline when a second brand suffix would push it out of the title.
+  const headline = post.title.trim().replace(/\s+[|–—-]\s*(?:ads sl(?: blog)?|ads-sl\.com)$/i, "") || post.title;
+  const title = Array.from(headline).length <= 50 ? headline + " | Ads SL Blog" : truncate(headline, 65);
   return {
-    title: truncate(post.title, 50) + " | Ads SL Blog", description, canonical,
+    title, description, canonical,
     ogImage: post.image_url || DEFAULT_IMAGE, ogType: "article",
     schemas: [
       {
         "@context": "https://schema.org", "@type": "BlogPosting", headline: post.title,
         description, image: post.image_url || undefined, url: canonical, mainEntityOfPage: canonical,
-        author: post.author ? { "@type": "Person", name: post.author } : undefined,
-        publisher: { "@type": "Organization", name: "Ads SL", logo: DEFAULT_IMAGE },
-        datePublished: post.created_at || undefined, dateModified: post.updated_at || undefined,
+        author: author && /^(ads sl|sl ads)( team)?$/i.test(author)
+          ? publisher : author ? { "@type": "Person", name: author } : undefined,
+        publisher,
+        datePublished: published?.iso,
+        dateModified: modified && (!published || modified.iso >= published.iso) ? modified.iso : undefined,
       },
       breadcrumbs([["Blog", MAIN_SITE_URL + "/blog"], [post.title, canonical]]),
     ],

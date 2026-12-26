@@ -11,7 +11,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { publicSupabase } from "@/lib/publicSupabase";
 import { toast } from "sonner";
 import PageSeo from "@/components/PageSeo";
-import { BLOG_TITLE, BLOG_DESCRIPTION, validSlug } from "@/lib/searchPages";
+import { BLOG_TITLE, BLOG_DESCRIPTION, blogListSchema, publishedDate, validSlug } from "@/lib/searchPages";
 import { SITE_URL } from "@/lib/seo";
 
 type BlogPost = {
@@ -24,6 +24,16 @@ type BlogPost = {
   image_url: string | null;
   created_at: string;
 };
+
+function BlogDate({ stamp }: { stamp: string }) {
+  const published = publishedDate(stamp);
+  return published && (
+    <time dateTime={published.iso} className="flex items-center gap-2 text-xs text-muted-foreground">
+      <Calendar className="w-3 h-3" />
+      {published.label}
+    </time>
+  );
+}
 
 const Blogs = () => {
   const navigate = useNavigate();
@@ -121,9 +131,10 @@ const Blogs = () => {
       setNewImagePreview(null);
       if (fileInputRef.current) fileInputRef.current.value = "";
       fetchBlogs();
-    } catch (err: any) {
+    } catch (err) {
       console.error("Blog publish error:", err);
-      toast.error(err.message || "Failed to publish");
+      const message = err && typeof err === "object" && "message" in err ? err.message : null;
+      toast.error(typeof message === "string" && message ? message : "Failed to publish");
     } finally {
       setPublishing(false);
     }
@@ -142,22 +153,7 @@ const Blogs = () => {
     }
   };
 
-  const blogListJsonLd = {
-    "@context": "https://schema.org",
-    "@type": "CollectionPage",
-    name: "Ads SL Blog",
-    description: BLOG_DESCRIPTION,
-    url: `${SITE_URL}/blog`,
-    mainEntity: {
-      "@type": "ItemList",
-      itemListElement: blogs.map((blog, i) => ({
-        "@type": "ListItem",
-        position: i + 1,
-        url: `${SITE_URL}/blog/${encodeURIComponent(blog.slug)}`,
-        name: blog.title,
-      })),
-    },
-  };
+  const blogListJsonLd = blogListSchema(blogs);
 
   return (
     <div className="min-h-screen bg-background">
@@ -220,10 +216,7 @@ const Blogs = () => {
                     </div>
                   )}
                   <CardContent className="p-4 space-y-2">
-                    <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                      <Calendar className="w-3 h-3" />
-                      {new Date(blog.created_at).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" })}
-                    </div>
+                    <BlogDate stamp={blog.created_at} />
                     <h3 className="font-semibold text-foreground leading-snug line-clamp-2 group-hover:text-primary transition-colors">
                       {blog.title}
                     </h3>

@@ -2,13 +2,13 @@ import type { ServerResponse } from "node:http";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
-  API_CATEGORIES, API_DISTRICTS, MAIN_SITE_URL, categoryByName, categoryFromSlug,
+  API_DISTRICTS, MAIN_SITE_URL, categoryByName, categoryFromSlug,
   deduplicateAds, districtFromSlug, districtToSlug, escapeHtml as esc, fetchAll,
   fetchSupabase, getCanonicalBase,
 } from "./_seoShared.js";
 import {
-  adMeta, BLOG_DESCRIPTION, BLOG_TITLE, blogMeta, collectionSchemas, DEFAULT_IMAGE,
-  homeBrowse, INDEX_ROBOTS, listingMeta, MIN_LOCAL_LISTINGS, PAGE_SIZE, pageFrom, pagePath, staticPages,
+  adMeta, BLOG_DESCRIPTION, BLOG_TITLE, blogListSchema, blogMeta, BROWSE_LABEL, collectionSchemas, DEFAULT_IMAGE,
+  listingBrowse, INDEX_ROBOTS, listingMeta, MIN_LOCAL_LISTINGS, PAGE_SIZE, pageFrom, pagePath, staticPages,
   validSlug, truncate, publishedDate, relatedListings, type Listing,
 } from "../src/lib/searchPages.js";
 
@@ -83,34 +83,26 @@ function missing(path: string, status = 404): Page {
     canonical: MAIN_SITE_URL + path, noIndex: true, body: anchor("/", "Browse current ads") };
 }
 
-function browseLinks(ads: AdRow[], category: string | null, district: string | null, home?: ReturnType<typeof homeBrowse>) {
-  if (home) {
-    const items = [...home.categories, ...home.areas, ...home.local];
-    return items.length ? '<nav aria-label="Browse listings">' +
-      items.map(item => anchor(item.href, item.label)).join(" · ") + "</nav>" : "";
-  }
+function browseLinks(browse: ReturnType<typeof listingBrowse>, category: string | null, district: string | null) {
   const links: string[] = [];
-  if (category) links.push(anchor("/" + categoryByName(category)!.slug, "All " + category + " listings"));
-  if (district) links.push(anchor("/district/" + districtToSlug(district), "All ads in " + district));
-  if (!category) {
-    for (const c of API_CATEGORIES) {
-      const matches = ads.filter((a) => a.category === c.name).length;
-      if (!matches) continue;
-      const local = district && matches >= MIN_LOCAL_LISTINGS;
-      links.push(anchor((local ? "/" + districtToSlug(district) : "") + "/" + c.slug,
-        local ? c.name + " in " + district : c.name));
-    }
+  if (category && district) {
+    links.push(anchor("/" + categoryByName(category)!.slug, "All " + category + " listings"));
+    links.push(anchor("/district/" + districtToSlug(district), "All ads in " + district));
+  } else {
+    const items = [
+      ...(!category ? browse.categories : []),
+      ...(!district ? browse.areas : []),
+      ...browse.local,
+    ];
+    links.push(...items.map(item => anchor(item.href, item.label)));
   }
-  if (!district) {
-    for (const d of API_DISTRICTS) {
-      const count = ads.filter((a) => a.location === d).length;
-      if (!count) continue;
-      const local = category && count >= MIN_LOCAL_LISTINGS;
-      links.push(anchor(local ? "/" + districtToSlug(d) + "/" + categoryByName(category)!.slug
-        : "/district/" + districtToSlug(d), local ? category + " in " + d : "Ads in " + d));
-    }
-  }
-  return links.length ? '<nav aria-label="Browse listings">' + links.join(" · ") + "</nav>" : "";
+  const heading = !category && !district ? "<h2>Browse Sri Lanka ads by category and district</h2>" : "";
+  return links.length ? '<nav aria-label="Browse listings">' + heading + links.join(" · ") + "</nav>" : "";
+}
+
+function blogTime(stamp?: string) {
+  const date = publishedDate(stamp);
+  return date ? `<time datetime="${date.iso}">${esc(date.label)}</time>` : "";
 }
 
 async function buildPage(route: string, snapshot?: Snapshot): Promise<Page> {
@@ -135,16 +127,18 @@ async function buildPage(route: string, snapshot?: Snapshot): Promise<Page> {
     if (page > 1) return missing(path);
     if (!second) {
       const blogs = (snapshot?.blogs ?? await blogList()).filter((b) => validSlug(b.slug));
-      const items = blogs.map((b) => "<li>" + anchor("/blog/" + encodeURIComponent(b.slug), b.title) + "</li>");
+      const items = blogs.map((b) => "<li>" + anchor("/blog/" + encodeURIComponent(b.slug), b.title)
+        + " " + blogTime(b.created_at) + "</li>");
       return { title: BLOG_TITLE, h1: "Ads SL Blog", description: BLOG_DESCRIPTION, intro: BLOG_DESCRIPTION,
-        canonical: MAIN_SITE_URL + "/blog", noIndex: !items.length,
+        canonical: MAIN_SITE_URL + "/blog", noIndex: !items.length, schemas: [blogListSchema(blogs)],
         body: items.length ? "<ul>" + items.join("") + "</ul>" : "" };
     }
     const post = snapshot ? snapshot.blogs.find((b) => b.slug === slug)
       : (await fetchSupabase<BlogRow>(BLOG_QUERY + "&slug=eq." + encodeURIComponent(slug) + "&limit=1"))[0];
     if (!post || post.slug !== slug) return missing(path);
     return { ...blogMeta(post), h1: post.title, intro: post.excerpt || "",
-      body: '<article style="white-space:pre-wrap">' + esc(post.content) + "</article>" + anchor("/blog", "All guides") };
+      body: blogTime(post.created_at) + '<article style="white-space:pre-wrap">' + esc(post.content) + "</article>"
+        + anchor("/", BROWSE_LABEL) + " · " + anchor("/blog", "All guides") };
   }
 
   const isAd = first === "ad" && Boolean(second);
@@ -189,18 +183,17 @@ async function buildPage(route: string, snapshot?: Snapshot): Promise<Page> {
   if (page > Math.max(1, total)) return missing(path);
   const pageRows = scoped.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
   const category = group?.name || null;
-  const home = !category && !district ? homeBrowse(scoped) : undefined;
-  const meta = listingMeta(category, district || null, page, getCanonicalBase(Boolean(group?.adult)), home);
+  const browse = listingBrowse(scoped);
+  const meta = listingMeta(category, district || null, page, getCanonicalBase(Boolean(group?.adult)), browse);
   const empty = !scoped.length && Boolean(district || group);
-  const localCount = district && group ? deduplicateAds(scoped).length : 0;
   return {
     ...meta, firstPhoto: photoSource(pageRows[0]?.image_url),
     // Empty location filters keep their browse UI. Re-evaluate on every request after approval.
     status: empty && district ? 404 : 200,
     intro: empty ? "No current listings here. Browse other areas or post a free ad." : meta.description,
-    noIndex: empty || Boolean(district && group && localCount < MIN_LOCAL_LISTINGS),
+    noIndex: empty || Boolean(district && group && browse.distinctCount < MIN_LOCAL_LISTINGS),
     body: empty ? anchor("/", "Browse current ads")
-      : adLinks(pageRows) + pagination(path, page, total) + browseLinks(scoped, category, district || null, home),
+      : adLinks(pageRows) + pagination(path, page, total) + browseLinks(browse, category, district || null),
     schemas: collectionSchemas(meta, pageRows, page, district || null, category, getCanonicalBase(true)),
   };
 }

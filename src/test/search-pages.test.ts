@@ -24,17 +24,80 @@ describe("public search pages", () => {
       { ...ad, status: "scheduled", location: "Jaffna" },
     ];
     const home = read((await renderRoute("/", shell, { ads, blogs: [] })).html);
-    expect(home.title).toBe("SL Ads | Free Classified Ads in Sri Lanka");
+    expect(home.title).toBe("SL Ads | Browse Sri Lanka Ads by District");
+    expect(home.querySelector("h1")?.textContent).toBe("SL Ads – Free Classifieds in Sri Lanka");
     const description = home.querySelector('meta[name="description"]')?.getAttribute("content");
     expect(description).toContain("personal ads and spa services");
+    expect(description).toContain("Sri Lanka ads");
     expect(description).toContain("Colombo and Kandy");
     expect(description).not.toMatch(/Jaffna|rooms for rent/i);
     expect(home.querySelector('a[href="/district/kandy"]')?.textContent).toBe("Ads in Kandy");
     expect(home.querySelector('a[href="/district/jaffna"]')).toBeNull();
     expect(home.querySelector('a[href="/colombo/spa-ads"]')).toBeNull();
     const empty = read((await renderRoute("/", shell, { ads: [], blogs: [] })).html);
+    expect(empty.title).toBe(home.title);
     expect(empty.querySelector('meta[name="description"]')?.getAttribute("content"))
       .not.toMatch(/Kandy|spa services|personal ads/i);
+  });
+
+  it("targets local searches with real inventory and keeps the three-listing threshold", async () => {
+    const spa = { ...ad, category: "Spa", slug: "spa", title: "Wellness centre" };
+    const ads = [spa, { ...spa, slug: "spa-2", title: "Second centre" },
+      { ...spa, slug: "copy" }, { ...ad, location: "Kandy" }];
+    const render = async (path: string) => read((await renderRoute(path, shell, { ads, blogs: [] })).html);
+    const district = await render("/district/colombo");
+    expect(district.title).toBe("SL Ads in Colombo | Local Classifieds");
+    const summary = district.querySelector("meta[name=description]")!.getAttribute("content");
+    expect(summary).toContain("spa services in Colombo District");
+    expect(summary).not.toMatch(/Kandy|rooms for rent/i);
+    const target = 'a[href="/colombo/spa-ads"]';
+    expect(district.querySelector(target)).toBeNull();
+    expect((await render("/spa-ads")).querySelector(target)).toBeNull();
+    expect((await render("/colombo/spa-ads")).querySelector('meta[name="robots"]')?.getAttribute("content")).toContain("noindex");
+    ads.push({ ...spa, slug: "spa-3", title: "Third centre" });
+    for (const path of ["/", "/spa-ads", "/district/colombo"]) {
+      expect((await render(path)).querySelector(target)?.textContent).toBe("Spa ads in Colombo");
+    }
+    const local = await render("/colombo/spa-ads");
+    expect(local.title).toBe("Spa Ads in Colombo – Massage & Wellness | Ads SL");
+    expect(local.querySelector("meta[name=robots]")?.getAttribute("content")).toMatch(/^index,/);
+    expect(local.querySelector("meta[name=description]")?.getAttribute("content")).toContain("spa ads in Colombo");
+  });
+
+  it("identifies the publisher and distinguishes the blog index from dated articles", async () => {
+    const post = { ...article, created_at: "2026-12-20T19:00:00Z", updated_at: "2026-12-21T07:00:00Z", author: "Ads SL Team" };
+    const render = async (path: string) => read((await renderRoute(path, shell, { ads: [ad], blogs: [post] })).html);
+    const schemas = (doc: Document) => Array.from(doc.querySelectorAll('script[type="application/ld+json"]'),
+      node => JSON.parse(node.textContent!));
+    const home = schemas(await render("/"));
+    const org = home.find(s => s["@type"] === "Organization");
+    expect(org).toMatchObject({ name: "Ads SL", url: MAIN_SITE_URL + "/", logo: MAIN_SITE_URL + "/logo.jpg" });
+    expect(home.find(s => s["@type"] === "WebSite").publisher["@id"]).toBe(org["@id"]);
+    const index = await render("/blog");
+    expect(schemas(index).map(s => s["@type"])).toEqual(["CollectionPage"]);
+    const page = await render("/blog/posting-guide");
+    expect(page.querySelector('a[href="/"]')?.textContent).toBe("Browse Sri Lanka ads by district");
+    const schema = schemas(page).find(s => s["@type"] === "BlogPosting");
+    expect(schema.publisher["@id"]).toBe(org["@id"]);
+    expect(schema.author["@type"]).toBe("Organization");
+    expect(schema.dateModified).toBe("2026-12-21T07:00:00.000Z");
+    for (const doc of [index, page]) {
+      expect(doc.querySelector("time")?.getAttribute("datetime")).toBe(schema.datePublished);
+      expect(doc.querySelector("time")?.textContent).toBe("21 Dec 2026");
+    }
+    const undated = read((await renderRoute("/blog/posting-guide", shell, sample)).html);
+    expect(undated.querySelector("time")).toBeNull();
+    expect(schemas(undated)[0]).not.toHaveProperty("datePublished");
+  });
+
+  it("preserves the topic of longer guides and avoids a second site suffix", async () => {
+    for (const title of ["Lanka Ads – Writing a better listing | Ads SL",
+      "SL Ads in Sri Lanka – How to compare rooms by district"]) {
+      const doc = read((await renderRoute("/blog/posting-guide", shell, { ads: [], blogs: [{ ...article, title }] })).html);
+      expect(doc.title).toContain(title.split(" | ")[0]);
+      expect(doc.title.match(/Ads SL/g)?.length || 0).toBeLessThanOrEqual(1);
+      expect(doc.querySelector("h1")?.textContent).toBe(title);
+    }
   });
 
   it("only links local collections from home when distinct approved listings qualify", async () => {
@@ -68,6 +131,7 @@ describe("public search pages", () => {
     const result = await renderRoute("/ad/" + ad.slug, shell, { ads: [item], blogs: [] });
     const doc = read(result.html);
     expect(doc.title).toBe("Room in Colombo | Ads SL");
+    expect(doc.querySelector('meta[name=description]')?.getAttribute("content")).toMatch(/^Room for rent in Colombo\./);
     expect(doc.querySelector('meta[name=description]')?.getAttribute("content")).not.toContain("077");
     const image = doc.querySelector("main img");
     expect(image?.getAttribute("src")).toBe(item.image_url);

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useParams, Link } from "react-router-dom";
 import { Helmet } from "react-helmet-async";
 import PageSeo from "@/components/PageSeo";
-import { blogMeta } from "@/lib/searchPages";
+import { blogMeta, BROWSE_LABEL, publishedDate } from "@/lib/searchPages";
 import Navbar from "@/components/Navbar";
 import { publicSupabase } from "@/lib/publicSupabase";
 import { Button } from "@/components/ui/button";
@@ -88,6 +88,7 @@ const BlogPost = () => {
     );
   }
 
+  const published = publishedDate(post.created_at);
   return (
     <div className="min-h-screen bg-background">
       <PageSeo {...blogMeta(post)} />
@@ -118,12 +119,12 @@ const BlogPost = () => {
           <span className="flex items-center gap-1">
             <User className="w-4 h-4" /> {post.author}
           </span>
-          <span className="flex items-center gap-1">
-            <Calendar className="w-4 h-4" />
-            {new Date(post.created_at).toLocaleDateString("en-US", {
-              year: "numeric", month: "long", day: "numeric",
-            })}
-          </span>
+          {published && (
+            <time dateTime={published.iso} className="flex items-center gap-1">
+              <Calendar className="w-4 h-4" />
+              {published.label}
+            </time>
+          )}
         </div>
 
         {post.image_url && (
@@ -141,7 +142,7 @@ const BlogPost = () => {
           {post.content}
         </div>
         <nav className="mt-8 flex flex-wrap gap-4 text-sm text-primary" aria-label="More on Ads SL">
-          <Link to="/">Browse latest ads</Link>
+          <Link to="/">{BROWSE_LABEL}</Link>
           <Link to="/posting-rules">Posting rules</Link>
           <Link to="/safety-tips">Safety tips</Link>
         </nav>
