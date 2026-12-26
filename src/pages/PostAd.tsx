@@ -119,7 +119,7 @@ const PostAd = () => {
           <span className="text-2xl">📱</span>
           <div>
             <p className="text-sm font-medium text-foreground">Please Contact agent before posting ads</p>
-            <p className="text-xs text-muted-foreground mt-0.5">කරුණාකර දැන්වීම් පළකිරීමට පෙර අපව සම්බන්ධ කරගන්න, නැතහොත් දැන්වීම පළ නොකරනු ලැබේ.</p>
+            <p lang="si" className="text-sm leading-relaxed mt-1">දැන්වීම් පළකිරීම සඳහා පහත Whatsapp අංකය ඔස්සේ අපව සම්බන්ධ කරගන්න..</p>
             <a
               href="https://wa.me/94789663179"
               target="_blank"
