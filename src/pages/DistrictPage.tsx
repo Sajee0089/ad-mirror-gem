@@ -1,5 +1,5 @@
 import { useListings } from "@/hooks/useListings";
-import { collectionSchemas, listingMeta, PAGE_SIZE, pageFrom } from "@/lib/searchPages";
+import { collectionSchemas, listingBrowse, listingMeta, PAGE_SIZE, pageFrom } from "@/lib/searchPages";
 import { districtFromSlug, categorySlugMap, getDistrictCategoryUrl, getCanonicalHostForCategory } from "@/lib/seo";
 import { getAdultBaseUrl, MAIN_SITE_URL } from "@/config/categories";
 import PageSeo from "@/components/PageSeo";
@@ -34,7 +34,7 @@ const DistrictPage = () => {
     return <NotFound />;
   }
   const paginatedAds = ads.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
-  const meta = listingMeta(category, district, currentPage, getCanonicalHostForCategory(category));
+  const meta = listingMeta(category, district, currentPage, getCanonicalHostForCategory(category), listingBrowse(ads));
   const schemas = collectionSchemas(meta, paginatedAds, currentPage, district, category, getAdultBaseUrl() || MAIN_SITE_URL);
   const noIndex = !loading && !error && ads.length === 0;
 

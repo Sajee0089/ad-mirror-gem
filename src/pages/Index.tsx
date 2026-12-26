@@ -1,5 +1,5 @@
 import { watchPublications } from "@/lib/watchPublications";
-import { collectionSchemas, homeBrowse, listingMeta, PAGE_SIZE, pageFrom } from "@/lib/searchPages";
+import { collectionSchemas, listingBrowse, listingMeta, PAGE_SIZE, pageFrom } from "@/lib/searchPages";
 import { getAdultBaseUrl, MAIN_SITE_URL } from "@/config/categories";
 import NotFound from "./NotFound";
 import Navbar from "@/components/Navbar";
@@ -264,7 +264,7 @@ const Index = () => {
     setModalOpen(true);
   };
 
-  const browse = useMemo(() => homeBrowse(dbAds), [dbAds]);
+  const browse = useMemo(() => listingBrowse(dbAds), [dbAds]);
 
   if (!pageFrom(searchParams) || (catalogReady && !filtering && currentPage > Math.max(1, totalPages))) {
     return <NotFound />;
