@@ -6,6 +6,7 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import type { AdType } from "@/components/AdCard";
 import { supabase } from "@/integrations/supabase/client";
 import { useEffect, useState } from "react";
+import AdLikeButton from "@/components/AdLikeButton";
 import { formatCount } from "@/lib/utils";
 
 const badgeStyles: Record<string, string> = {
@@ -22,7 +23,6 @@ interface AdDetailModalProps {
 
 const AdDetailContent = ({ ad, onClose }: { ad: AdType; onClose: () => void }) => {
   const [isFavorited, setIsFavorited] = useState(false);
-  const [favCount, setFavCount] = useState(parseInt(ad.likes.replace(/[^0-9]/g, '')) || 0);
   const [viewCount, setViewCount] = useState(parseInt(ad.views.replace(/[^0-9]/g, '')) || 0);
   const [selectedImageIndex, setSelectedImageIndex] = useState(0);
 
@@ -66,14 +66,12 @@ const AdDetailContent = ({ ad, onClose }: { ad: AdType; onClose: () => void }) =
       if (isFavorited) {
         await supabase.from('ad_favorites').delete().eq('ad_id', ad.dbId).eq('user_id', session.user.id);
         setIsFavorited(false);
-        setFavCount(c => Math.max(0, c - 1));
       } else {
         const { error } = await supabase.from('ad_favorites').insert({ ad_id: ad.dbId, user_id: session.user.id });
         if (error && error.code === '23505') {
           setIsFavorited(true);
         } else if (!error) {
           setIsFavorited(true);
-          setFavCount(c => c + 1);
         }
       }
     } finally {
@@ -138,15 +136,18 @@ const AdDetailContent = ({ ad, onClose }: { ad: AdType; onClose: () => void }) =
       <div className="flex items-center gap-4 text-sm text-muted-foreground">
         <button
           onClick={toggleFavorite}
+          aria-label={isFavorited ? "Remove from saved ads" : "Save ad"}
+          aria-pressed={isFavorited}
+          title={isFavorited ? "Remove from saved ads" : "Save ad"}
           className="flex items-center gap-1 hover:text-primary transition-colors"
         >
           <Heart className={`w-4 h-4 ${isFavorited ? "fill-primary text-primary" : ""}`} />
-          {formatCount(favCount)}
         </button>
         <span className="flex items-center gap-1">
           <Eye className="w-4 h-4" />
           {formatCount(viewCount)}
         </span>
+        {ad.dbId && <AdLikeButton adId={ad.dbId} count={Number(ad.likes) || 0} />}
         <span className="ml-auto text-xs">{ad.timeAgo}</span>
       </div>
 

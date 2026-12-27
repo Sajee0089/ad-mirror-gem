@@ -6,6 +6,7 @@ import Navbar from "@/components/Navbar";
 import { Button } from "@/components/ui/button";
 import { Eye, Heart, Phone, MessageCircle, MapPin, Tag, ChevronRight } from "lucide-react";
 import { SITE_URL, getDistrictUrl, getCategoryUrl, getAdUrl, categorySlugMap, districtToSlug } from "@/lib/seo";
+import AdLikeButton from "@/components/AdLikeButton";
 import { formatCount } from "@/lib/utils";
 
 const badgeStyles: Record<string, string> = {
@@ -49,7 +50,6 @@ const AdPage = () => {
   const [loading, setLoading] = useState(true);
   const [selectedImageIndex, setSelectedImageIndex] = useState(0);
   const [isFavorited, setIsFavorited] = useState(false);
-  const [favCount, setFavCount] = useState(0);
   const [viewCount, setViewCount] = useState(0);
 
   useEffect(() => {
@@ -64,7 +64,6 @@ const AdPage = () => {
 
       if (data) {
         setAd(data as DbAd);
-        setFavCount(data.favorite_count || 0);
         setViewCount(data.view_count || 0);
         supabase.rpc("increment_view_count", { _ad_id: data.id });
         setViewCount((v) => v + 1);
@@ -97,12 +96,10 @@ const AdPage = () => {
     if (isFavorited) {
       await supabase.from("ad_favorites").delete().eq("ad_id", ad.id).eq("user_id", session.user.id);
       setIsFavorited(false);
-      setFavCount((c) => Math.max(0, c - 1));
     } else {
       const { error } = await supabase.from("ad_favorites").insert({ ad_id: ad.id, user_id: session.user.id });
       if (!error || (error as any).code === "23505") {
         setIsFavorited(true);
-        if (!error) setFavCount((c) => c + 1);
       }
     }
   };
@@ -256,10 +253,17 @@ const AdPage = () => {
           <Link to={getCategoryUrl(ad.category)} className="flex items-center gap-1 hover:text-primary">
             <Tag className="w-4 h-4" /> {ad.category}
           </Link>
-          <button onClick={toggleFavorite} className="flex items-center gap-1 hover:text-primary">
-            <Heart className={`w-4 h-4 ${isFavorited ? "fill-primary text-primary" : ""}`} /> {formatCount(favCount)}
+          <button
+            onClick={toggleFavorite}
+            aria-label={isFavorited ? "Remove from saved ads" : "Save ad"}
+            aria-pressed={isFavorited}
+            title={isFavorited ? "Remove from saved ads" : "Save ad"}
+            className="flex items-center gap-1 hover:text-primary"
+          >
+            <Heart className={`w-4 h-4 ${isFavorited ? "fill-primary text-primary" : ""}`} />
           </button>
           <span className="flex items-center gap-1"><Eye className="w-4 h-4" /> {formatCount(viewCount)}</span>
+          <AdLikeButton adId={ad.id} count={ad.favorite_count || 0} />
           <span className="text-xs">{getTimeAgo(ad.approved_at || ad.created_at)}</span>
         </div>
 

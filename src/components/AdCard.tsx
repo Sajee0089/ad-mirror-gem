@@ -1,4 +1,5 @@
-import { ThumbsUp, Eye, MapPin, Trash2 } from "lucide-react";
+import AdLikeButton from "@/components/AdLikeButton";
+import { Eye, MapPin, Trash2 } from "lucide-react";
 import { formatCount } from "@/lib/utils";
 import { Link } from "react-router-dom";
 import { getAdUrl } from "@/lib/seo";
@@ -32,11 +33,16 @@ const AdCard = ({ ad, onClick, isAdmin, onDelete }: { ad: AdType; onClick?: () =
   const href = ad.slug ? getAdUrl(ad.slug) : "#";
 
   return (
-    <Link
-      to={href}
-      onClick={onClick}
+    <div
       className={`block bg-card rounded-lg shadow-sm overflow-hidden hover:shadow-md transition-shadow cursor-pointer group relative ${ad.verified_member ? 'border-2 border-primary' : 'border border-border'}`}
     >
+      <Link
+        to={href}
+        onClick={onClick}
+        className="absolute inset-0 z-[1] rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-600"
+      >
+        <span className="sr-only">{ad.title}</span>
+      </Link>
       {isAdmin && ad.dbId && (
         <button
           onClick={(e) => {
@@ -53,7 +59,7 @@ const AdCard = ({ ad, onClick, isAdmin, onDelete }: { ad: AdType; onClick?: () =
       <div className="flex">
         <div className="w-32 h-36 sm:w-36 sm:h-40 md:w-44 md:h-44 shrink-0 overflow-hidden bg-muted relative">
           {ad.verified_member && (
-            <div className="absolute top-0 left-0 right-0 z-10 bg-primary text-primary-foreground text-[8px] sm:text-[9px] font-bold text-center py-0.5 tracking-wide">
+            <div className="absolute top-0 left-0 right-0 pointer-events-none bg-primary text-primary-foreground text-[8px] sm:text-[9px] font-bold text-center py-0.5 tracking-wide">
               ✅ Verified Member
             </div>
           )}
@@ -83,18 +89,15 @@ const AdCard = ({ ad, onClick, isAdmin, onDelete }: { ad: AdType; onClick?: () =
           <p className="text-xs sm:text-sm text-muted-foreground line-clamp-3 mb-2 sm:mb-3">
             {ad.description}
           </p>
-          <div className="flex items-center justify-between text-[10px] sm:text-[11px] text-muted-foreground mt-auto">
-            <div className="flex items-center gap-2 sm:gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-y-1 text-[10px] sm:text-[11px] text-muted-foreground mt-auto">
+            <div className="flex flex-wrap items-center gap-2 sm:gap-3">
               {ad.location && (
                 <span className="flex items-center gap-0.5">
                   <MapPin className="w-3 h-3" />
                   {ad.location}
                 </span>
               )}
-              <span className="flex items-center gap-1">
-                <ThumbsUp className="w-3 h-3" />
-                {formatCount(ad.likes)}
-              </span>
+              {ad.dbId && <AdLikeButton adId={ad.dbId} count={Number(ad.likes) || 0} compact />}
               <span className="flex items-center gap-1">
                 <Eye className="w-3 h-3" />
                 {formatCount(ad.views)}
@@ -104,7 +107,7 @@ const AdCard = ({ ad, onClick, isAdmin, onDelete }: { ad: AdType; onClick?: () =
           </div>
         </div>
       </div>
-    </Link>
+    </div>
   );
 };
 
