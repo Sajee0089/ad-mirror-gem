@@ -263,7 +263,7 @@ const AdminAds = () => {
     }
     const priceLkr = parsePrice(price);
     if (priceLkr === null) {
-      toast.error("Enter a price from LKR 0.01 to 999,999,999.99 with up to two decimal places.");
+      document.querySelector<HTMLInputElement>("#price-lkr")?.reportValidity();
       return;
     }
     setPosting(true);
