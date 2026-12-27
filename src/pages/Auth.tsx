@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { toast } from "sonner";
-import { Mail, Lock, ArrowLeft } from "lucide-react";
+import { Mail, Lock, ArrowLeft, MessageCircle } from "lucide-react";
 
 const Auth = () => {
   const [isLogin, setIsLogin] = useState(true);
@@ -90,9 +90,24 @@ const Auth = () => {
               A
             </div>
             <CardTitle className="text-2xl">{isLogin ? "Welcome Back" : "Create Account"}</CardTitle>
-            <CardDescription>
-              {isLogin ? "Sign in to post and manage your ads" : "Sign up to start posting ads"}
-            </CardDescription>
+            {isLogin ? (
+              <div className="space-y-3 pt-2">
+                <p lang="si" className="text-[15px] font-medium leading-6 text-foreground">
+                  දැන්වීම් පළකිරීම සඳහා අපව සම්බන්ධ කරගන්න, නැතහොත් ඔබගේ දැන්වීම් පළ නොවනු ඇත
+                </p>
+                <Button asChild className="h-auto min-h-11 w-full whitespace-normal bg-green-700 px-2 text-white hover:bg-green-800 focus-visible:ring-green-700">
+                  <a href="https://wa.me/94789663179" target="_blank" rel="noopener noreferrer">
+                    <MessageCircle aria-hidden="true" />
+                    <span>WhatsApp <span className="whitespace-nowrap">+94 78 966 3179</span></span>
+                  </a>
+                </Button>
+                <CardDescription className="text-[13px] leading-5">
+                  Sign in to post and manage your ads
+                </CardDescription>
+              </div>
+            ) : (
+              <CardDescription>Sign up to start posting ads</CardDescription>
+            )}
           </CardHeader>
           <CardContent>
             <form onSubmit={handleSubmit} className="space-y-4">
