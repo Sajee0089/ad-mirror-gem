@@ -38,6 +38,7 @@ writeFileSync("dist/404.html", [
   '<p>The address may be incorrect, or the listing may no longer be available.</p>',
   '<a href="/">Browse current ads</a> · <a href="/contact">Contact support</a></main></body></html>',
 ].join(""));
+const outputs = new Set();
 for (const page of STATIC_PAGES) {
   const links = page.path === "/" || page.path === "/about" ? [
     ...Object.entries(categorySlugMap).map(([name, slug]) => [`/${slug}`, name]),
@@ -45,6 +46,8 @@ for (const page of STATIC_PAGES) {
     ["/blogs", "Blog"],
   ] : (page.links || []);
   const html = renderHtml(template, { ...page, links });
-  const file = page.path === "/" || page.path === "/about" ? "index" : page.path.slice(1);
+  const file = page.path === "/" ? "index" : page.path.slice(1);
+  if (outputs.has(file)) throw new Error("Duplicate public HTML output for " + file);
+  outputs.add(file);
   writeFileSync(`dist/${file}.html`, html);
 }
