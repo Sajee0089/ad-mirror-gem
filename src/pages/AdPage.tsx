@@ -5,8 +5,8 @@ import { useEffect, useState } from "react";
 import { Helmet } from "react-helmet-async";
 import { supabase } from "@/integrations/supabase/client";
 import Navbar from "@/components/Navbar";
-import { Button } from "@/components/ui/button";
-import { Eye, Heart, Phone, MessageCircle, MapPin, Tag, ChevronRight } from "lucide-react";
+import AdContactButtons from "@/components/AdContactButtons";
+import { Eye, Heart, MapPin, Tag, ChevronRight } from "lucide-react";
 import { SITE_URL, getDistrictUrl, getCategoryUrl, getAdUrl, categorySlugMap, districtToSlug } from "@/lib/seo";
 import AdLikeButton from "@/components/AdLikeButton";
 import { formatCount } from "@/lib/utils";
@@ -265,14 +265,7 @@ const AdPage = () => {
         {phone ? (
           <div className="border-t border-border pt-4 mb-6">
             <h2 className="font-semibold text-lg text-foreground mb-3">Contact</h2>
-            <div className="flex flex-col sm:flex-row gap-2">
-              <Button className="flex-1 gap-2" onClick={() => window.open(`https://wa.me/94${phone.replace(/^0/, "")}`, "_blank")}>
-                <MessageCircle className="w-4 h-4" /> WhatsApp
-              </Button>
-              <Button variant="outline" className="flex-1 gap-2" onClick={() => window.open(`tel:${phone}`, "_self")}>
-                <Phone className="w-4 h-4" /> {phone}
-              </Button>
-            </div>
+            <AdContactButtons phone={phone} />
           </div>
         ) : (
           <div className="border-t border-border pt-4 mb-6">

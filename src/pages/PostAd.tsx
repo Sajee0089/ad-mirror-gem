@@ -1,3 +1,4 @@
+import { internationalDigits } from "@/lib/contactPhone";
 import PriceField from "@/components/PriceField";
 import { parsePrice } from "@/lib/listing";
 import { useState, useEffect } from "react";
@@ -75,6 +76,10 @@ const PostAd = () => {
     const isLiveCam = category === "Live Cam";
     if (!title.trim() || !description.trim() || !category || !contactPhone.trim() || (!isLiveCam && !location)) {
       toast.error(isLiveCam ? "Please fill in all required fields" : "Please fill in all fields including location");
+      return;
+    }
+    if (contactPhone.trim() && !internationalDigits(contactPhone)) {
+      toast.error("Enter a complete phone number, e.g. 0771234567 or +94 77 123 4567.");
       return;
     }
     if (images.length === 0) {
@@ -191,10 +196,11 @@ const PostAd = () => {
                 <Label htmlFor="contactPhone">Contact Phone Number *</Label>
                 <Input
                   id="contactPhone"
+                  type="tel"
                   placeholder="e.g. 0771234567"
                   value={contactPhone}
                   onChange={(e) => setContactPhone(e.target.value)}
-                  maxLength={15}
+                  maxLength={32}
                   required
                 />
               </div>

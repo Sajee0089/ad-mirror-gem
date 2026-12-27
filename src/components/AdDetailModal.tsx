@@ -1,8 +1,8 @@
 import { formatPrice } from "@/lib/listing";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Drawer, DrawerContent, DrawerHeader, DrawerTitle, DrawerDescription } from "@/components/ui/drawer";
-import { Eye, Phone, MessageCircle, Heart } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Eye, Heart } from "lucide-react";
+import AdContactButtons from "@/components/AdContactButtons";
 import { useIsMobile } from "@/hooks/use-mobile";
 import type { AdType } from "@/components/AdCard";
 import { supabase } from "@/integrations/supabase/client";
@@ -163,23 +163,7 @@ const AdDetailContent = ({ ad, onClose }: { ad: AdType; onClose: () => void }) =
       {phone ? (
         <div className="border-t border-border pt-4">
           <h3 className="font-semibold text-sm text-foreground mb-3">Contact</h3>
-          <div className="flex flex-col sm:flex-row gap-2">
-            <Button
-              className="flex-1 gap-2"
-              onClick={() => window.open(`https://wa.me/94${phone.replace(/^0/, '')}`, '_blank')}
-            >
-              <MessageCircle className="w-4 h-4" />
-              WhatsApp
-            </Button>
-            <Button
-              variant="outline"
-              className="flex-1 gap-2"
-              onClick={() => window.open(`tel:${phone}`, '_self')}
-            >
-              <Phone className="w-4 h-4" />
-              {phone}
-            </Button>
-          </div>
+          <AdContactButtons phone={phone} />
         </div>
       ) : (
         <div className="border-t border-border pt-4">

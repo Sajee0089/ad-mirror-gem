@@ -1,3 +1,4 @@
+import { internationalDigits } from "@/lib/contactPhone";
 import PriceField from "@/components/PriceField";
 import { parsePrice, formatPrice } from "@/lib/listing";
 import { useState, useEffect } from "react";
@@ -261,6 +262,10 @@ const AdminAds = () => {
       toast.error("Fill in all required fields");
       return;
     }
+    if (postContactPhone.trim() && !internationalDigits(postContactPhone)) {
+      toast.error("Enter a complete phone number, e.g. 0771234567 or +94 77 123 4567.");
+      return;
+    }
     const priceLkr = parsePrice(price);
     if (priceLkr === null) {
       document.querySelector<HTMLInputElement>("#price-lkr")?.reportValidity();
@@ -463,7 +468,7 @@ const AdminAds = () => {
                   </div>
                   <div className="space-y-2">
                     <Label htmlFor="admin-phone">Contact Phone</Label>
-                    <Input id="admin-phone" placeholder="e.g. 0771234567" value={postContactPhone} onChange={(e) => setPostContactPhone(e.target.value)} maxLength={15} />
+                    <Input id="admin-phone" type="tel" placeholder="e.g. 0771234567" value={postContactPhone} onChange={(e) => setPostContactPhone(e.target.value)} maxLength={32} />
                     <p className="text-xs text-muted-foreground">This number will be shown to viewers.</p>
                   </div>
                   <MultiImageUpload
