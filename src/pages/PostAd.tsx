@@ -1,3 +1,5 @@
+import PriceField from "@/components/PriceField";
+import { parsePrice } from "@/lib/listing";
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
@@ -24,6 +26,7 @@ const categories = [
 ];
 
 const PostAd = () => {
+  const [price, setPrice] = useState("");
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [category, setCategory] = useState("");
@@ -64,6 +67,11 @@ const PostAd = () => {
       return;
     }
 
+    const priceLkr = parsePrice(price);
+    if (priceLkr === null) {
+      toast.error("Enter a price from LKR 0.01 to 999,999,999.99 with up to two decimal places.");
+      return;
+    }
     const isLiveCam = category === "Live Cam";
     if (!title.trim() || !description.trim() || !category || !contactPhone.trim() || (!isLiveCam && !location)) {
       toast.error(isLiveCam ? "Please fill in all required fields" : "Please fill in all fields including location");
@@ -90,6 +98,7 @@ const PostAd = () => {
       const { error } = await supabase.from("ads").insert({
         user_id: userId,
         title: title.trim(),
+        price_lkr: priceLkr,
         description: description.trim(),
         category,
         image_url: mainImageUrl,
@@ -165,6 +174,7 @@ const PostAd = () => {
                   </SelectContent>
                 </Select>
               </div>
+              <PriceField value={price} onChange={setPrice} />
               <div className="space-y-2">
                 <Label htmlFor="description">Description *</Label>
                 <Textarea

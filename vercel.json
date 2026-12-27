@@ -1,20 +1,39 @@
 {
   "rewrites": [
     {
+      "source": "/sitemap.xml",
+      "destination": "/api/seo?route=sitemap.xml"
+    },
+    {
+      "source": "/:kind(ad|blog|district)/:slug",
+      "destination": "/api/seo?route=:kind/:slug"
+    },
+    {
+      "source": "/blogs",
+      "destination": "/api/seo?route=blogs"
+    },
+    {
+      "source": "/:category(spa-ads|live-cam-ads|girls-personal-ads|boys-personal-ads|shemale-personal-ads|marriage-proposals|rooms-ads|toys-accessories-ads)",
+      "destination": "/api/seo?route=:category"
+    },
+    {
+      "source": "/:district/:category(spa-ads|live-cam-ads|girls-personal-ads|boys-personal-ads|shemale-personal-ads|marriage-proposals|rooms-ads|toys-accessories-ads)",
+      "destination": "/api/seo?route=:district/:category"
+    },
+    {
+      "source": "/:page(about|contact|terms|privacy)",
+      "destination": "/:page.html"
+    },
+    {
+      "source": "/privacy-policy",
+      "destination": "/privacy.html"
+    },
+    {
       "source": "/(.*)",
-      "destination": "/index.html"
+      "destination": "/app.html"
     }
   ],
   "headers": [
-    {
-      "source": "/sitemap.xml",
-      "headers": [
-        {
-          "key": "Content-Type",
-          "value": "application/xml"
-        }
-      ]
-    },
     {
       "source": "/(.*)",
       "headers": [
@@ -28,5 +47,10 @@
         }
       ]
     }
-  ]
+  ],
+  "functions": {
+    "api/seo.js": {
+      "includeFiles": "dist/app.html"
+    }
+  }
 }

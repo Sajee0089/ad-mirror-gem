@@ -1,3 +1,5 @@
+import PriceField from "@/components/PriceField";
+import { parsePrice, formatPrice } from "@/lib/listing";
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
@@ -17,6 +19,7 @@ type Ad = {
   id: string;
   title: string;
   description: string;
+  price_lkr: number | null;
   category: string;
   image_url: string | null;
   status: string;
@@ -55,6 +58,7 @@ const AdminAds = () => {
   const navigate = useNavigate();
 
   // Manual post form
+  const [price, setPrice] = useState("");
   const [postTitle, setPostTitle] = useState("");
   const [postDesc, setPostDesc] = useState("");
   const [postCategory, setPostCategory] = useState("");
@@ -95,7 +99,7 @@ const AdminAds = () => {
   const fetchAds = async () => {
     const { data } = await supabase
       .from("ads")
-      .select("id, title, description, category, image_url, status, badge, created_at, user_id, scheduled_at")
+      .select("id, title, description, price_lkr, category, image_url, status, badge, created_at, user_id, scheduled_at")
       .order("created_at", { ascending: false });
     if (data) setAds(data as any);
   };
@@ -257,6 +261,11 @@ const AdminAds = () => {
       toast.error("Fill in all required fields");
       return;
     }
+    const priceLkr = parsePrice(price);
+    if (priceLkr === null) {
+      toast.error("Enter a price from LKR 0.01 to 999,999,999.99 with up to two decimal places.");
+      return;
+    }
     setPosting(true);
     try {
       let mainImageUrl: string | null = null;
@@ -273,6 +282,7 @@ const AdminAds = () => {
       const { error } = await supabase.from("ads").insert({
         user_id: adminUserId,
         title: postTitle.trim(),
+        price_lkr: priceLkr,
         description: postDesc.trim(),
         category: postCategory,
         contact_phone: postContactPhone.trim() || null,
@@ -282,7 +292,7 @@ const AdminAds = () => {
       });
       if (error) throw error;
       toast.success("Ad posted and approved!");
-      setPostTitle(""); setPostDesc(""); setPostCategory(""); setPostContactPhone("");
+      setPrice(""); setPostTitle(""); setPostDesc(""); setPostCategory(""); setPostContactPhone("");
       setPostImages([]); setPostMainIndex(0);
       fetchAds();
     } catch (err: any) {
@@ -347,6 +357,7 @@ const AdminAds = () => {
                             </p>
                           )}
                           <p className="text-sm text-muted-foreground mt-1 line-clamp-2">{ad.description}</p>
+                          {ad.price_lkr != null && <p className="font-semibold text-sm mt-1">{formatPrice(ad.price_lkr)}</p>}
 
                           <div className="flex flex-wrap items-center gap-2 mt-3">
                             {(ad.status === "pending" || ad.status === "scheduled") && (
@@ -445,6 +456,7 @@ const AdminAds = () => {
                       </SelectContent>
                     </Select>
                   </div>
+                  <PriceField value={price} onChange={setPrice} />
                   <div className="space-y-2">
                     <Label htmlFor="admin-desc">Description *</Label>
                     <Textarea id="admin-desc" placeholder="Description..." value={postDesc} onChange={(e) => setPostDesc(e.target.value)} maxLength={2000} rows={4} required />

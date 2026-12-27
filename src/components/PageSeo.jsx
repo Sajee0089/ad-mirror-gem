@@ -1,6 +1,5 @@
 // src/components/PageSeo.jsx
 import { Helmet } from 'react-helmet-async';
-import { useHreflang } from '../hooks/useHreflang';
 
 const DEFAULT_OG_IMAGE = 'https://www.ads-sl.com/og-image-1200x630.jpg';
 
@@ -19,9 +18,6 @@ export default function PageSeo({
     .replace('https://ads-sl.com/', 'https://www.ads-sl.com/')
     .replace('https://ads-sl.com', 'https://www.ads-sl.com');
 
-  // Self-referencing hreflang — no group, no reciprocal needed
-  const hreflangLinks = useHreflang(safeCanonical);
-
   return (
     <Helmet>
       {/* Basic SEO */}
@@ -36,16 +32,6 @@ export default function PageSeo({
             : 'index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1'
         }
       />
-
-      {/* Hreflang — self-referencing per page, no cross-page group */}
-      {hreflangLinks.map((link) => (
-        <link
-          key={link.hreflang}
-          rel={link.rel}
-          hreflang={link.hreflang}
-          href={link.href}
-        />
-      ))}
 
       {/* Open Graph */}
       <meta property="og:title" content={title} />

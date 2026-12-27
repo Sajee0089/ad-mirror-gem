@@ -1,3 +1,4 @@
+import { formatPrice } from "@/lib/listing";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Drawer, DrawerContent, DrawerHeader, DrawerTitle, DrawerDescription } from "@/components/ui/drawer";
 import { Eye, Phone, MessageCircle, Heart } from "lucide-react";
@@ -153,6 +154,7 @@ const AdDetailContent = ({ ad, onClose }: { ad: AdType; onClose: () => void }) =
 
       {/* Description */}
       <div className="border-t border-border pt-4">
+        {ad.price_lkr != null && <p className="font-bold mb-3">Price {formatPrice(ad.price_lkr)}</p>}
         <h3 className="font-semibold text-sm text-foreground mb-2">Description</h3>
         <p className="text-sm text-muted-foreground leading-relaxed whitespace-pre-line">{ad.description}</p>
       </div>

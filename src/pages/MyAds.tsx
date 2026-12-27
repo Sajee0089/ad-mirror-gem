@@ -1,3 +1,5 @@
+import PriceField from "@/components/PriceField";
+import { parsePrice, formatPrice } from "@/lib/listing";
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
@@ -22,6 +24,7 @@ type Ad = {
   id: string;
   title: string;
   description: string;
+  price_lkr: number | null;
   category: string;
   image_url: string | null;
   status: string;
@@ -39,6 +42,7 @@ const MyAds = () => {
   const [ads, setAds] = useState<Ad[]>([]);
   const [loading, setLoading] = useState(true);
   const [editAd, setEditAd] = useState<Ad | null>(null);
+  const [price, setPrice] = useState("");
   const [editTitle, setEditTitle] = useState("");
   const [editDescription, setEditDescription] = useState("");
   const [editCategory, setEditCategory] = useState("");
@@ -58,7 +62,7 @@ const MyAds = () => {
     setLoading(true);
     const { data, error } = await supabase
       .from("ads")
-      .select("id, title, description, category, image_url, status, rejection_reason, created_at")
+      .select("id, title, description, price_lkr, category, image_url, status, rejection_reason, created_at")
       .eq("user_id", uid)
       .order("created_at", { ascending: false });
     if (error) toast.error(error.message);
@@ -77,6 +81,7 @@ const MyAds = () => {
 
   const openEdit = (ad: Ad) => {
     setEditAd(ad);
+    setPrice(ad.price_lkr?.toString() ?? "");
     setEditTitle(ad.title);
     setEditDescription(ad.description);
     setEditCategory(ad.category);
@@ -84,16 +89,22 @@ const MyAds = () => {
 
   const handleSaveEdit = async () => {
     if (!editAd) return;
+    const priceLkr = parsePrice(price);
+    if (priceLkr === null) {
+      toast.error("Enter a price from LKR 0.01 to 999,999,999.99 with up to two decimal places.");
+      return;
+    }
     setSaving(true);
     const { error } = await supabase.from("ads").update({
       title: editTitle.trim(),
+      price_lkr: priceLkr,
       description: editDescription.trim(),
       category: editCategory,
       status: "pending", // re-submit for approval after edit
     }).eq("id", editAd.id);
     if (error) toast.error(error.message);
     else {
-      setAds((prev) => prev.map((a) => a.id === editAd.id ? { ...a, title: editTitle.trim(), description: editDescription.trim(), category: editCategory, status: "pending", rejection_reason: null } : a));
+      setAds((prev) => prev.map((a) => a.id === editAd.id ? { ...a, price_lkr: priceLkr, title: editTitle.trim(), description: editDescription.trim(), category: editCategory, status: "pending", rejection_reason: null } : a));
       toast.success("Ad updated and resubmitted for approval");
       setEditAd(null);
     }
@@ -146,6 +157,7 @@ const MyAds = () => {
                         <StatusBadge status={ad.status} />
                       </div>
                       <p className="text-sm text-muted-foreground mt-2 line-clamp-2">{ad.description}</p>
+                      {ad.price_lkr != null && <p className="font-semibold text-sm mt-1">{formatPrice(ad.price_lkr)}</p>}
                       {ad.status === "rejected" && ad.rejection_reason && (
                         <p className="text-sm text-destructive mt-2">
                           Reason: {ad.rejection_reason}
@@ -182,7 +194,7 @@ const MyAds = () => {
         )}
 
         <Dialog open={!!editAd} onOpenChange={(open) => !open && setEditAd(null)}>
-          <DialogContent>
+          <DialogContent className="max-h-[90dvh] overflow-y-auto">
             <DialogHeader>
               <DialogTitle>Edit Ad</DialogTitle>
             </DialogHeader>
@@ -202,6 +214,7 @@ const MyAds = () => {
                   </SelectContent>
                 </Select>
               </div>
+              <PriceField value={price} onChange={setPrice} />
               <div className="space-y-2">
                 <Label>Description</Label>
                 <Textarea value={editDescription} onChange={(e) => setEditDescription(e.target.value)} maxLength={2000} rows={4} />

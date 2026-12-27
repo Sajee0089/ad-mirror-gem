@@ -1,24 +1,12 @@
-export const SITE_URL = "https://www.ads-sl.com";
-
-export const categorySlugMap: Record<string, string> = {
-  "Spa": "spa-ads",
-  "Live Cam": "live-cam-ads",
-  "Girls Personal": "girls-personal-ads",
-  "Boys Personal": "boys-personal-ads",
-  "Shemale Personal": "shemale-personal-ads",
-  "Marriage Proposals": "marriage-proposals",
-  "Rooms": "rooms-ads",
-  "Toys & Accessories": "toys-accessories-ads",
-};
+import { categorySlugMap as categories, districtToSlug } from "./catalog.js";
+export { SITE_URL, districtToSlug } from "./catalog.js";
+export const categorySlugMap: Record<string, string> = categories;
 
 export const categoryFromSlug: Record<string, string> = Object.fromEntries(
   Object.entries(categorySlugMap).map(([k, v]) => [v, k])
 );
 
 export const allCategorySlugs = Object.values(categorySlugMap);
-
-export const districtToSlug = (district: string) =>
-  district.toLowerCase().replace(/\s+/g, "-");
 
 export const districtFromSlug = (slug: string, districts: string[]) =>
   districts.find((d) => districtToSlug(d) === slug) || null;

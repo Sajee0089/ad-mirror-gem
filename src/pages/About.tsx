@@ -27,6 +27,7 @@ const About = () => {
         <title>About Ads SL - Sri Lanka's Free Classified Ads Platform</title>
         <meta name="description" content="Learn about Ads SL, Sri Lanka's leading free classified ads platform. We connect buyers and sellers across all 25 districts with safe, easy-to-use ad listings." />
         <link rel="canonical" href={`${SITE_URL}/about`} />
+        <meta property="og:url" content={`${SITE_URL}/about`} />
         <script type="application/ld+json">{JSON.stringify(jsonLd)}</script>
       </Helmet>
 

@@ -85,6 +85,7 @@ export type Database = {
           contact_phone: string | null
           created_at: string
           description: string
+          price_lkr: number | null
           favorite_count: number
           id: string
           image_url: string | null
@@ -108,6 +109,7 @@ export type Database = {
           contact_phone?: string | null
           created_at?: string
           description: string
+          price_lkr: number
           favorite_count?: number
           id?: string
           image_url?: string | null
@@ -123,6 +125,7 @@ export type Database = {
           view_count?: number
         }
         Update: {
+          price_lkr?: number
           additional_image_urls?: string[] | null
           approved_at?: string | null
           badge?: string | null

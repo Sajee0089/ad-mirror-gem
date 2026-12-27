@@ -36,6 +36,7 @@ type DbAd = {
   created_at: string;
   approved_at: string | null;
   view_count: number;
+  price_lkr: number | null;
   favorite_count: number;
   contact_phone: string | null;
   location: string | null;
@@ -76,7 +77,7 @@ const Index = () => {
     const fetchAds = async () => {
       const { data: firstPage } = await supabase
         .from("ads")
-        .select("id, title, description, image_url, additional_image_urls, badge, cashback, category, created_at, approved_at, view_count, favorite_count, contact_phone, location, verified_member, slug")
+        .select("id, title, description, price_lkr, image_url, additional_image_urls, badge, cashback, category, created_at, approved_at, view_count, favorite_count, contact_phone, location, verified_member, slug")
         .eq("status", "approved")
         .order("approved_at", { ascending: false, nullsFirst: false })
         .limit(15);
@@ -88,7 +89,7 @@ const Index = () => {
 
       const { data: rest } = await supabase
         .from("ads")
-        .select("id, title, description, image_url, additional_image_urls, badge, cashback, category, created_at, approved_at, view_count, favorite_count, contact_phone, location, verified_member, slug")
+        .select("id, title, description, price_lkr, image_url, additional_image_urls, badge, cashback, category, created_at, approved_at, view_count, favorite_count, contact_phone, location, verified_member, slug")
         .eq("status", "approved")
         .order("approved_at", { ascending: false, nullsFirst: false })
         .range(15, 999);
@@ -123,7 +124,7 @@ const Index = () => {
   const fetchAds = async () => {
     const { data } = await supabase
       .from("ads")
-      .select("id, title, description, image_url, additional_image_urls, badge, cashback, category, created_at, approved_at, view_count, favorite_count, contact_phone, location, verified_member, slug")
+      .select("id, title, description, price_lkr, image_url, additional_image_urls, badge, cashback, category, created_at, approved_at, view_count, favorite_count, contact_phone, location, verified_member, slug")
       .eq("status", "approved")
       .order("approved_at", { ascending: false, nullsFirst: false });
     if (data) setDbAds(data as any);
@@ -140,6 +141,7 @@ const Index = () => {
   const dbAdCards: AdType[] = dbAds.map((ad, idx) => ({
     id: 1000 + idx,
     dbId: ad.id,
+    price_lkr: ad.price_lkr,
     title: ad.title,
     description: ad.description,
     image: ad.image_url || "https://images.unsplash.com/photo-1506744038136-46273834b3fb?w=300&h=200&fit=crop",
@@ -264,7 +266,7 @@ const Index = () => {
           </main>
         </div>
       </div>
-      {selectedAd && <AdDetailModal isOpen={modalOpen} onClose={() => setModalOpen(false)} ad={selectedAd} />}
+      {selectedAd && <AdDetailModal open={modalOpen} onClose={() => setModalOpen(false)} ad={selectedAd} />}
     </div>
   );
 };

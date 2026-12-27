@@ -11,6 +11,7 @@ export type AdType = {
   image: string;
   badge: "super" | "vip" | "nra" | null;
   cashback: boolean;
+  price_lkr?: number | null;
   likes: string;
   views: string;
   timeAgo: string;

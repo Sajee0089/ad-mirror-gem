@@ -1,3 +1,5 @@
+import { formatPrice, listingMetadata } from "@/lib/listing";
+import { districts } from "@/data/districts";
 import { useParams, Link } from "react-router-dom";
 import { useEffect, useState } from "react";
 import { Helmet } from "react-helmet-async";
@@ -29,6 +31,7 @@ type DbAd = {
   id: string;
   title: string;
   description: string;
+  price_lkr: number | null;
   image_url: string | null;
   additional_image_urls: string[] | null;
   badge: string | null;
@@ -57,7 +60,7 @@ const AdPage = () => {
       setLoading(true);
       const { data } = await (supabase as any)
         .from("ads")
-        .select("id, title, description, image_url, additional_image_urls, badge, cashback, category, created_at, approved_at, view_count, favorite_count, contact_phone, location, verified_member, slug")
+        .select("id, title, description, price_lkr, image_url, additional_image_urls, badge, cashback, category, created_at, approved_at, view_count, favorite_count, contact_phone, location, verified_member, slug")
         .eq("slug", slug)
         .eq("status", "approved")
         .maybeSingle();
@@ -129,42 +132,17 @@ const AdPage = () => {
   const phone = ad.contact_phone || null;
   const canonicalUrl = `${SITE_URL}/ad/${ad.slug}`;
 
-  // Fixed meta title to be under 65 chars
-  const metaTitle = `${ad.title.substring(0, 40)}${ad.title.length > 40 ? '...' : ''} | Ads SL`;
-  const metaDesc = ad.description.slice(0, 150) + `... Find ${ad.category} ads in ${ad.location || "Sri Lanka"} on Ads SL.`;
-
-  // Structured data with required fields
-  const jsonLd = {
-    "@context": "https://schema.org",
-    "@type": "Product",
-    name: ad.title,
-    description: ad.description.slice(0, 500),
-    image: allImages[0] || `${SITE_URL}/logo.png`,
-    url: canonicalUrl,
-    category: ad.category,
-    brand: { "@type": "Organization", name: "Ads SL" },
-    seller: {
-      "@type": "Organization",
-      name: "Ads SL",
-      url: SITE_URL,
-    },
-    offers: {
-      "@type": "Offer",
-      availability: "https://schema.org/InStock",
-      areaServed: { "@type": "Country", name: "Sri Lanka" },
-      price: "Contact seller",
-      priceCurrency: "LKR",
-    },
-  };
+  const { title: metaTitle, description: metaDesc, page: jsonLd } = listingMetadata(ad, canonicalUrl);
+  const district = ad.location && districts.includes(ad.location) ? ad.location : null;
 
   const breadcrumbJsonLd = {
     "@context": "https://schema.org",
     "@type": "BreadcrumbList",
     itemListElement: [
       { "@type": "ListItem", position: 1, name: "Home", item: SITE_URL },
-      ...(ad.location ? [{ "@type": "ListItem", position: 2, name: ad.location, item: `${SITE_URL}/district/${districtToSlug(ad.location)}` }] : []),
-      { "@type": "ListItem", position: ad.location ? 3 : 2, name: ad.category, item: `${SITE_URL}/${categorySlugMap[ad.category] || ad.category}` },
-      { "@type": "ListItem", position: ad.location ? 4 : 3, name: ad.title, item: canonicalUrl },
+      ...(district ? [{ "@type": "ListItem", position: 2, name: district, item: `${SITE_URL}/district/${districtToSlug(district)}` }] : []),
+      { "@type": "ListItem", position: district ? 3 : 2, name: ad.category, item: `${SITE_URL}/${categorySlugMap[ad.category] || ad.category}` },
+      { "@type": "ListItem", position: district ? 4 : 3, name: ad.title, item: canonicalUrl },
     ],
   };
 
@@ -191,9 +169,9 @@ const AdPage = () => {
         <nav className="flex items-center gap-1 text-sm text-muted-foreground mb-4 flex-wrap" aria-label="Breadcrumb">
           <Link to="/" className="hover:text-primary">Home</Link>
           <ChevronRight className="w-3 h-3" />
-          {ad.location && (
+          {district && (
             <>
-              <Link to={getDistrictUrl(ad.location)} className="hover:text-primary">{ad.location}</Link>
+              <Link to={getDistrictUrl(district)} className="hover:text-primary">{ad.location}</Link>
               <ChevronRight className="w-3 h-3" />
             </>
           )}
@@ -246,7 +224,7 @@ const AdPage = () => {
         {/* Meta info */}
         <div className="flex items-center gap-4 text-sm text-muted-foreground mb-4 flex-wrap">
           {ad.location && (
-            <Link to={getDistrictUrl(ad.location)} className="flex items-center gap-1 hover:text-primary">
+            <Link to={getDistrictUrl(district)} className="flex items-center gap-1 hover:text-primary">
               <MapPin className="w-4 h-4" /> {ad.location}
             </Link>
           )}
@@ -269,6 +247,12 @@ const AdPage = () => {
 
         {/* Description */}
         <div className="border-t border-border pt-4 mb-6">
+          {ad.price_lkr != null && (
+            <p className="mb-3 text-lg font-bold text-foreground">
+              <span className="mr-2 text-sm font-medium text-muted-foreground">Price</span>
+              {formatPrice(ad.price_lkr)}
+            </p>
+          )}
           <h2 className="font-semibold text-lg text-foreground mb-2">Description</h2>
           <p className="text-muted-foreground leading-relaxed whitespace-pre-line">{ad.description}</p>
         </div>
@@ -296,17 +280,17 @@ const AdPage = () => {
         <div className="border-t border-border pt-4 mb-8">
           <h2 className="font-semibold text-lg text-foreground mb-3">Browse More</h2>
           <div className="flex flex-wrap gap-2">
-            {ad.location && (
-              <Link to={getDistrictUrl(ad.location)} className="text-sm px-3 py-1.5 rounded-full bg-secondary text-secondary-foreground hover:bg-secondary/80">
+            {district && (
+              <Link to={getDistrictUrl(district)} className="text-sm px-3 py-1.5 rounded-full bg-secondary text-secondary-foreground hover:bg-secondary/80">
                 All ads in {ad.location}
               </Link>
             )}
             <Link to={getCategoryUrl(ad.category)} className="text-sm px-3 py-1.5 rounded-full bg-secondary text-secondary-foreground hover:bg-secondary/80">
               All {ad.category} ads
             </Link>
-            {ad.location && (
+            {district && (
               <Link
-                to={`/${districtToSlug(ad.location)}/${categorySlugMap[ad.category] || ad.category}`}
+                to={`/${districtToSlug(district)}/${categorySlugMap[ad.category] || ad.category}`}
                 className="text-sm px-3 py-1.5 rounded-full bg-secondary text-secondary-foreground hover:bg-secondary/80"
               >
                 {ad.category} in {ad.location}
