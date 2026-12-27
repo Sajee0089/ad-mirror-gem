@@ -223,10 +223,14 @@ const AdPage = () => {
 
         {/* Meta info */}
         <div className="flex items-center gap-4 text-sm text-muted-foreground mb-4 flex-wrap">
-          {ad.location && (
+          {district ? (
             <Link to={getDistrictUrl(district)} className="flex items-center gap-1 hover:text-primary">
-              <MapPin className="w-4 h-4" /> {ad.location}
+              <MapPin className="w-4 h-4" /> {district}
             </Link>
+          ) : ad.location && (
+            <span className="flex items-center gap-1">
+              <MapPin className="w-4 h-4" /> {ad.location}
+            </span>
           )}
           <Link to={getCategoryUrl(ad.category)} className="flex items-center gap-1 hover:text-primary">
             <Tag className="w-4 h-4" /> {ad.category}
