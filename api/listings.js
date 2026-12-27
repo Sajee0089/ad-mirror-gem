@@ -1,0 +1,19 @@
+import { publicListings } from "../src/lib/publicListings.js";
+
+export default async function handler(req, res) {
+  res.setHeader("X-Robots-Tag", "noindex");
+  res.setHeader("Cache-Control", "no-store");
+  if (req.method !== "GET") return res.status(405).end();
+  const { part } = req.query;
+  if (part !== "first" && part !== "more") return res.status(400).end();
+
+  try {
+    const data = await publicListings(
+      process.env.VITE_SUPABASE_URL, process.env.VITE_SUPABASE_PUBLISHABLE_KEY,
+      part, AbortSignal.timeout(8000)
+    );
+    return res.status(200).json(data);
+  } catch {
+    return res.status(503).json({ error: "Listings temporarily unavailable" });
+  }
+}

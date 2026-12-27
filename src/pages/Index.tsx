@@ -1,3 +1,5 @@
+import { loadBatch } from "@/lib/homeFeed";
+import { homePageSize } from "@/lib/publicListings";
 import { matchesSearch } from "@/lib/cities";
 import Navbar from "@/components/Navbar";
 import HeroBanner from "@/components/HeroBanner";
@@ -47,7 +49,7 @@ type DbAd = {
 };
 
 const Index = () => {
-  const cachedAds = (() => {
+  const [cachedAds] = useState(() => {
     if (typeof window === "undefined") return null;
     try {
       const raw = sessionStorage.getItem("indexAdsCacheCityV1");
@@ -56,8 +58,11 @@ const Index = () => {
       if (Array.isArray(parsed) && parsed.length > 0) return parsed as DbAd[];
     } catch {}
     return null;
-  })();
+  });
 
+  const [attempt, setAttempt] = useState(0);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [userId, setUserId] = useState<string | null>(null);
   const [dbAds, setDbAds] = useState<DbAd[]>(cachedAds || []);
   const [loading, setLoading] = useState(!cachedAds);
   const [selectedAd, setSelectedAd] = useState<AdType | null>(null);
@@ -69,8 +74,10 @@ const Index = () => {
   const [isAdmin, setIsAdmin] = useState(false);
   const [currentPage, setCurrentPage] = useState(() => {
     if (typeof window === "undefined") return 1;
-    const saved = sessionStorage.getItem("indexCurrentPage");
-    return saved ? Math.max(1, parseInt(saved, 10) || 1) : 1;
+    try {
+      const saved = Number(sessionStorage.getItem("indexCurrentPage"));
+      return Number.isSafeInteger(saved) && saved > 0 ? saved : 1;
+    } catch { return 1; }
   });
 
   const choosingDistrict = useRef(false);
@@ -82,72 +89,62 @@ const Index = () => {
   };
 
   const isInitialPageRender = useRef(true);
-  const ADS_PER_PAGE = 15;
+  const ADS_PER_PAGE = homePageSize;
 
   useEffect(() => {
-    const fetchAds = async () => {
-      const { data: firstPage } = await supabase
-        .from("ads")
-        .select("id, title, description, price_lkr, image_url, additional_image_urls, badge, cashback, category, created_at, approved_at, view_count, favorite_count, contact_phone, location, city, verified_member, slug")
-        .eq("status", "approved")
-        .order("approved_at", { ascending: false, nullsFirst: false })
-        .limit(15);
-
-      if (firstPage && !cachedAds) {
-        setDbAds(firstPage as any);
-        setLoading(false);
-      }
-
-      const { data: rest } = await supabase
-        .from("ads")
-        .select("id, title, description, price_lkr, image_url, additional_image_urls, badge, cashback, category, created_at, approved_at, view_count, favorite_count, contact_phone, location, city, verified_member, slug")
-        .eq("status", "approved")
-        .order("approved_at", { ascending: false, nullsFirst: false })
-        .range(15, 999);
-
-      if (rest && rest.length > 0) {
-        setDbAds((prev) => {
-          const base = cachedAds && firstPage ? [...(firstPage as any), ...(rest as any)] as DbAd[] : prev;
-          const ids = new Set(base.map((a) => a.id));
-          const merged = [...base, ...(rest as any).filter((a: DbAd) => !ids.has(a.id))];
-          try { sessionStorage.setItem("indexAdsCacheCityV1", JSON.stringify(merged.slice(0, 300))); } catch {}
-          return merged;
-        });
-      } else if (firstPage) {
-        setDbAds(firstPage as DbAd[]);
-        try { sessionStorage.setItem("indexAdsCacheCityV1", JSON.stringify(firstPage)); } catch {}
-        setLoading(false);
+    const controller = new AbortController();
+    const { signal } = controller;
+    const refresh = async () => {
+      setLoadFailed(false);
+      try {
+        const first: DbAd[] = await loadBatch("first", signal);
+        if (signal.aborted) return;
+        if (!cachedAds && attempt === 0 && first.length) {
+          setDbAds(first);
+          setLoading(false);
+        }
+        const more: DbAd[] = first.length === homePageSize ? await loadBatch("more", signal) : [];
+        if (signal.aborted) return;
+        const ads = Array.from(new Map([...first, ...more].map(ad => [ad.id, ad])).values());
+        setDbAds(ads);
+        setCurrentPage(page => page > Math.ceil(ads.length / homePageSize) ? 1 : page);
+        try {
+          sessionStorage.setItem("indexAdsCacheCityV1", JSON.stringify(ads.slice(0, 300)));
+        } catch { /* Storage may be unavailable or full. */ }
+      } catch {
+        if (!signal.aborted) setLoadFailed(true);
+      } finally {
+        if (!signal.aborted) setLoading(false);
       }
     };
+    void refresh();
+    return () => controller.abort();
+  }, [attempt, cachedAds]);
 
-    fetchAds();
-    const checkAdmin = async () => {
-      const { data: { session } } = await supabase.auth.getSession();
-      if (session?.user) {
-        const { data } = await supabase.from("user_roles").select("role").eq("user_id", session.user.id).eq("role", "admin");
-        setIsAdmin(!!(data && data.length > 0));
-      }
-    };
-    checkAdmin();
-    const { data: { subscription } } = supabase.auth.onAuthStateChange(() => checkAdmin());
+  // Public cards must not wait for a session refresh or an admin lookup.
+  useEffect(() => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_, session) => {
+      setUserId(session?.user.id ?? null);
+    });
     return () => subscription.unsubscribe();
   }, []);
 
-  const fetchAds = async () => {
-    const { data } = await supabase
-      .from("ads")
-      .select("id, title, description, price_lkr, image_url, additional_image_urls, badge, cashback, category, created_at, approved_at, view_count, favorite_count, contact_phone, location, city, verified_member, slug")
-      .eq("status", "approved")
-      .order("approved_at", { ascending: false, nullsFirst: false });
-    if (data) setDbAds(data as any);
-  };
+  useEffect(() => {
+    let active = true;
+    setIsAdmin(false);
+    if (userId) {
+      supabase.from("user_roles").select("role").eq("user_id", userId).eq("role", "admin")
+        .then(({ data }) => { if (active) setIsAdmin(!!data?.length); });
+    }
+    return () => { active = false; };
+  }, [userId]);
 
   const handleDeleteAd = async (ad: AdType) => {
     if (!ad.dbId) return;
     if (!confirm("Are you sure you want to delete this ad?")) return;
     const { error } = await supabase.from("ads").delete().eq("id", ad.dbId);
     if (error) toast.error("Failed to delete ad");
-    else { toast.success("Ad deleted"); fetchAds(); }
+    else { toast.success("Ad deleted"); setDbAds(ads => ads.filter(item => item.id !== ad.dbId)); setAttempt(n => n + 1); }
   };
 
   const dbAdCards: AdType[] = dbAds.map((ad, idx) => ({
@@ -177,11 +174,13 @@ const Index = () => {
   });
 
   const totalPages = Math.ceil(filteredAds.length / ADS_PER_PAGE);
-  const paginatedAds = filteredAds.slice((currentPage - 1) * ADS_PER_PAGE, currentPage * ADS_PER_PAGE);
+  // While the remaining pages load, never slice beyond the available cards.
+  const visiblePage = currentPage > totalPages ? 1 : currentPage;
+  const paginatedAds = filteredAds.slice((visiblePage - 1) * ADS_PER_PAGE, visiblePage * ADS_PER_PAGE);
   const adGridRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    sessionStorage.setItem("indexCurrentPage", String(currentPage));
+    try { sessionStorage.setItem("indexCurrentPage", String(currentPage)); } catch { /* Optional */ }
     if (isInitialPageRender.current) { isInitialPageRender.current = false; return; }
     if (!choosingDistrict.current && adGridRef.current) {
       const offset = adGridRef.current.getBoundingClientRect().top + window.scrollY - 80;
@@ -204,7 +203,9 @@ const Index = () => {
   }, [selectedCategory, selectedDistrict, selectedCity, searchQuery]);
 
   useEffect(() => {
-    const handleSave = () => sessionStorage.setItem("indexScrollY", String(window.scrollY));
+    const handleSave = () => {
+      try { sessionStorage.setItem("indexScrollY", String(window.scrollY)); } catch { /* Optional */ }
+    };
     window.addEventListener("pagehide", handleSave);
     window.addEventListener("beforeunload", handleSave);
     return () => {
@@ -218,7 +219,8 @@ const Index = () => {
   useLayoutEffect(() => {
     if (didRestoreScroll.current) return;
     if (loading || dbAds.length === 0) return;
-    const saved = sessionStorage.getItem("indexScrollY");
+    let saved: string | null;
+    try { saved = sessionStorage.getItem("indexScrollY"); } catch { return; }
     if (saved) {
       const y = parseInt(saved, 10);
       if (!isNaN(y) && y > 0) window.scrollTo({ top: y, behavior: "auto" });
@@ -259,6 +261,15 @@ const Index = () => {
               </div>
             )}
             <div ref={adGridRef} className="bg-card/50 rounded-lg shadow-sm" style={{ border: '1px solid #e2e8f0' }}>
+              {loadFailed && (
+                <div role="status" className="flex flex-wrap items-center justify-center gap-3 p-4 text-sm">
+                  {dbAds.length ? "Some listings could not be refreshed." : "We couldn’t load the ads. Please try again."}
+                  <Button size="sm" variant="outline" onClick={() => {
+                    setLoading(!dbAds.length);
+                    setAttempt(n => n + 1);
+                  }}>Retry</Button>
+                </div>
+              )}
               {loading ? (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3">{Array.from({ length: 6 }).map((_, i) => <div key={i} className="rounded-lg bg-muted animate-pulse h-48" />)}</div>
               ) : (
@@ -266,7 +277,7 @@ const Index = () => {
                   {paginatedAds.map((ad) => <AdCard key={`${ad.category}-${ad.dbId}`} ad={ad} onClick={() => handleAdClick(ad)} isAdmin={isAdmin} onDelete={handleDeleteAd} />)}
                 </div>
               )}
-              {filteredAds.length === 0 && !loading && <div className="text-center py-12">No ads found.</div>}
+              {filteredAds.length === 0 && !loading && !loadFailed && <div className="text-center py-12">No ads found.</div>}
               {totalPages > 1 && (
                 <div className="flex justify-center gap-1.5 mt-6 pb-4">
                   <Button variant="outline" size="sm" onClick={() => setCurrentPage(p => Math.max(1, p - 1))} disabled={currentPage === 1}>Prev</Button>
