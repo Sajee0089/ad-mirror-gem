@@ -1,3 +1,4 @@
+import { homeSearch } from "@/lib/homeSearch";
 import { loadBatch } from "@/lib/homeFeed";
 import { homePageSize } from "@/lib/publicListings";
 import { matchesSearch } from "@/lib/cities";
@@ -245,7 +246,15 @@ const Index = () => {
 
   return (
     <div className="min-h-screen bg-background">
-      <PageSeo title="SL Ads | Free Classified Ads Sri Lanka" description="Ads SL is Sri Lanka's free classified ads platform." canonical="https://www.ads-sl.com/" />
+      <PageSeo
+        title={homeSearch.title}
+        description={homeSearch.description}
+        canonical={homeSearch.schema.url}
+        schema={homeSearch.schema}
+        ogImage={homeSearch.image}
+        ogWidth="1024"
+        ogHeight="938"
+      />
       <Navbar />
       <div className="max-w-7xl mx-auto px-2 sm:px-4 py-3 sm:py-4">
         <div className="flex flex-col md:flex-row gap-3 sm:gap-4">
@@ -286,6 +295,15 @@ const Index = () => {
                 </div>
               )}
             </div>
+            <section className="mt-6 mb-4 border-t pt-4" aria-labelledby="directory-help">
+              <h2 id="directory-help" className="text-lg font-semibold">{homeSearch.relatedHeading}</h2>
+              <p className="mt-2 text-sm text-muted-foreground">{homeSearch.intro}</p>
+              <ul className="mt-3 space-y-2 text-sm">
+                {homeSearch.related.map(([path, label]) => (
+                  <li key={path}><Link className="text-primary hover:underline" to={path}>{label}</Link></li>
+                ))}
+              </ul>
+            </section>
           </main>
         </div>
       </div>

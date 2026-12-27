@@ -2,18 +2,11 @@
 // use it directly and the public renderer adds per-request metadata.
 import { readFileSync, writeFileSync } from "node:fs";
 import { categorySlugMap, districts, districtToSlug } from "../src/lib/catalog.js";
+import { homeSearch } from "../src/lib/homeSearch.js";
 import { renderHtml } from "./render-html.mjs";
 
 const STATIC_PAGES = [
-  {
-    path: "/",
-    title: "Ads SL | Free Classified Ads Sri Lanka — Spa Ads, Personal Ads",
-    description:
-      "Ads SL is Sri Lanka's free classified ads platform. Browse spa ads, personal ads, marriage proposals, rooms and more across all 25 districts. Post your ad free.",
-    h1: "Ads SL — Free Classified Ads in Sri Lanka",
-    intro:
-      "Browse and post free classified ads across Sri Lanka. Find spa services, personal ads, marriage proposals, rooms for rent and more in Colombo, Kandy, Galle and all 25 districts.",
-  },
+  homeSearch,
   {
     path: "/about",
     title: "About Ads SL | Sri Lanka's Free Classifieds",

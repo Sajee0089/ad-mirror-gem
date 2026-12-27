@@ -8,6 +8,8 @@ export default function PageSeo({
   description,
   canonical,
   ogImage = DEFAULT_OG_IMAGE,
+  ogWidth = "1200",
+  ogHeight = "630",
   ogType = 'website',
   noIndex = false,
   schema = null,
@@ -39,8 +41,8 @@ export default function PageSeo({
       <meta property="og:url" content={safeCanonical} />
       <meta property="og:type" content={ogType} />
       <meta property="og:image" content={ogImage} />
-      <meta property="og:image:width" content="1200" />
-      <meta property="og:image:height" content="630" />
+      <meta property="og:image:width" content={ogWidth} />
+      <meta property="og:image:height" content={ogHeight} />
       <meta property="og:site_name" content="Ads SL" />
       <meta property="og:locale" content="en_LK" />
       <meta property="og:locale:alternate" content="si_LK" />
