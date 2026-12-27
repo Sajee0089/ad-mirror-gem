@@ -1,4 +1,4 @@
-import { articleBlocks, directoryMeta, excerpt, relatedLinks, searchTitle } from "../src/lib/searchContent.js";
+import { articleBlocks, articleSchema, blogIndex, collectionSchema, directoryInfo, excerpt, relatedLinks, searchTitle } from "../src/lib/searchContent.js";
 import { readFileSync } from "node:fs";
 import { SITE_URL, districts, districtToSlug, categorySlugMap } from "../src/lib/catalog.js";
 import { listingMetadata, formatPrice, locationLabel } from "../src/lib/listing.js";
@@ -66,10 +66,10 @@ async function pageFor(route) {
     };
   }
   if (kind === "blog" && slug) {
-    const [post] = await rows("blog_posts", "slug,title,excerpt,content,image_url", { slug: "eq." + slug }, true);
+    const [post] = await rows("blog_posts", "slug,title,excerpt,content,image_url,author,created_at,updated_at", { slug: "eq." + slug }, true);
     if (!post) return null;
     return {
-      path, title: searchTitle(post.title), h1: post.title, article: articleBlocks(post.content),
+      path, title: searchTitle(post.title), h1: post.title, article: articleBlocks(post.content), schema: articleSchema(post),
       related: await suggestions(kind, slug), relatedHeading: "More guides",
       description: excerpt(post.excerpt || post.content, 160), image: post.image_url,
       links: [["/blogs", "All articles"]],
@@ -78,8 +78,7 @@ async function pageFor(route) {
   if (route === "blogs") {
     const posts = await rows("blog_posts", "slug,title,excerpt");
     return {
-      path, title: "Ads SL Blog | Sri Lanka Classifieds", h1: "Ads SL Blog",
-      description: "Guides and articles about classified ads in Sri Lanka.",
+      path, ...blogIndex, schema: collectionSchema(path, blogIndex, posts, "blog"),
       links: posts.filter(p => validSlug(p.slug)).map(p => ["/blog/" + p.slug, p.title, excerpt(p.excerpt, 135)]),
     };
   }
@@ -96,17 +95,10 @@ async function pageFor(route) {
       excerpt(ad.description, 115)].filter(Boolean).join(" · ");
     return ["/ad/" + ad.slug, ad.title, details];
   });
-  // Only link to district/category combinations with published listings.
-  const parents = new Map(items.flatMap(adParents));
-  const related = [...parents].filter(([href]) => href !== path &&
-    (category && district || href.split("/").length === 3 && !href.startsWith("/district/")));
-  const area = district || "Sri Lanka";
-  const intro = items.length
-    ? items.length + (items.length === 1 ? " listing" : " listings") + " in " + area + ", newest first."
-    : "No listings are available in " + area + " for this selection.";
+  const info = directoryInfo(category, district, items);
   return {
-    path, ...directoryMeta(category, district), links, empty: !links.length, intro,
-    related, relatedHeading: district && category ? "Browse more" : category ? "Browse by district" : "Browse by category",
+    ...info, links, empty: !links.length,
+    schema: collectionSchema(path, info, items, "ad", info.trail),
   };
 }
 

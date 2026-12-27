@@ -35,7 +35,7 @@ const SavedAds = () => {
 
       const { data, error } = await supabase
         .from("ad_favorites")
-        .select("ad_id, ads(id, title, description, price_lkr, image_url, additional_image_urls, badge, cashback, category, created_at, view_count, favorite_count, contact_phone, location, city)")
+        .select("ad_id, ads(id, slug, verified_member, status, title, description, price_lkr, image_url, additional_image_urls, badge, cashback, category, created_at, view_count, favorite_count, contact_phone, location, city)")
         .eq("user_id", session.user.id)
         .order("created_at", { ascending: false });
 
@@ -46,12 +46,14 @@ const SavedAds = () => {
       }
 
       const mapped: AdType[] = (data || [])
-        .filter((fav: any) => fav.ads)
+        .filter((fav: any) => fav.ads?.status === "approved")
         .map((fav: any, idx: number) => {
           const ad = fav.ads;
           return {
             id: 2000 + idx,
             dbId: ad.id,
+            slug: ad.slug,
+            verified_member: ad.verified_member,
             price_lkr: ad.price_lkr,
             title: ad.title,
             description: ad.description,
@@ -108,11 +110,12 @@ const SavedAds = () => {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {ads.map((ad) => (
               <div key={ad.dbId} className="relative">
-                <AdCard ad={ad} onClick={() => { setSelectedAd(ad); setModalOpen(true); }} />
+                <AdCard ad={ad} onClick={() => { if (ad.slug) return; setSelectedAd(ad); setModalOpen(true); }} />
                 <AlertDialog>
                   <AlertDialogTrigger asChild>
                     <Button
                       size="icon"
+                      aria-label="Remove from saved ads"
                       variant="destructive"
                       className="absolute top-2 right-2 w-7 h-7 rounded-full opacity-80 hover:opacity-100 z-10"
                     >

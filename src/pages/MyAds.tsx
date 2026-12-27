@@ -34,11 +34,13 @@ type Ad = {
   image_url: string | null;
   status: string;
   rejection_reason: string | null;
+  scheduled_at: string | null;
   created_at: string;
 };
 
 const statusConfig: Record<string, { label: string; icon: any; variant: "default" | "secondary" | "destructive" | "outline" }> = {
   pending: { label: "Pending", icon: Clock, variant: "secondary" },
+  scheduled: { label: "Scheduled", icon: Clock, variant: "outline" },
   approved: { label: "Approved", icon: CheckCircle, variant: "default" },
   rejected: { label: "Rejected", icon: XCircle, variant: "destructive" },
 };
@@ -68,7 +70,7 @@ const MyAds = () => {
     setLoading(true);
     const { data, error } = await supabase
       .from("ads")
-      .select("id, title, description, price_lkr, category, location, city, image_url, status, rejection_reason, created_at")
+      .select("id, title, description, price_lkr, category, location, city, image_url, status, rejection_reason, scheduled_at, created_at")
       .eq("user_id", uid)
       .order("created_at", { ascending: false });
     if (error) toast.error(error.message);
@@ -109,11 +111,12 @@ const MyAds = () => {
       description: editDescription.trim(),
       category: editCategory,
       ...place,
+      scheduled_at: null,
       status: "pending", // re-submit for approval after edit
     }).eq("id", editAd.id);
     if (error) toast.error(error.message);
     else {
-      setAds((prev) => prev.map((a) => a.id === editAd.id ? { ...a, ...place, price_lkr: priceLkr, title: editTitle.trim(), description: editDescription.trim(), category: editCategory, status: "pending", rejection_reason: null } : a));
+      setAds((prev) => prev.map((a) => a.id === editAd.id ? { ...a, ...place, price_lkr: priceLkr, title: editTitle.trim(), description: editDescription.trim(), category: editCategory, status: "pending", scheduled_at: null, rejection_reason: null } : a));
       toast.success("Ad updated and resubmitted for approval");
       setEditAd(null);
     }
@@ -153,18 +156,21 @@ const MyAds = () => {
             {ads.map((ad) => (
               <Card key={ad.id} className="border-border">
                 <CardContent className="p-4">
-                  <div className="flex gap-4">
+                  <div className="flex flex-col sm:flex-row gap-4">
                     {ad.image_url && (
                       <img src={ad.image_url} alt={ad.title} className="w-24 h-24 rounded-md object-cover flex-shrink-0" />
                     )}
                     <div className="flex-1 min-w-0">
                       <div className="flex items-start justify-between gap-2">
-                        <div>
+                        <div className="min-w-0">
                           <h3 className="font-semibold text-foreground truncate">{ad.title}</h3>
-                          <p className="text-sm text-muted-foreground mt-1">{ad.category}{ad.city && " · " + locationLabel(ad)}</p>
+                          <p className="text-sm text-muted-foreground mt-1">{ad.category}{ad.location && " · " + locationLabel(ad)}</p>
                         </div>
                         <StatusBadge status={ad.status} />
                       </div>
+                      {ad.status === "scheduled" && ad.scheduled_at && (
+                        <p className="text-sm mt-2">Scheduled for <time dateTime={ad.scheduled_at}>{new Date(ad.scheduled_at).toLocaleString()}</time></p>
+                      )}
                       <p className="text-sm text-muted-foreground mt-2 line-clamp-2">{ad.description}</p>
                       {ad.price_lkr != null && <p className="font-semibold text-sm mt-1">{formatPrice(ad.price_lkr)}</p>}
                       {ad.status === "rejected" && ad.rejection_reason && (

@@ -1,3 +1,5 @@
+import type { DbAd } from "@/lib/adCards";
+import { usePublicResults, LoadError } from "@/components/PublicResults";
 import RelatedLinks from "@/components/RelatedLinks";
 import { formatPrice, listingMetadata } from "@/lib/listing";
 import { districts } from "@/data/districts";
@@ -8,7 +10,7 @@ import { supabase } from "@/integrations/supabase/client";
 import Navbar from "@/components/Navbar";
 import AdContactButtons from "@/components/AdContactButtons";
 import { Eye, Heart, MapPin, Tag, ChevronRight } from "lucide-react";
-import { SITE_URL, getDistrictUrl, getCategoryUrl, getAdUrl, categorySlugMap, districtToSlug } from "@/lib/seo";
+import { SITE_URL, getDistrictUrl, getCategoryUrl, categorySlugMap, districtToSlug } from "@/lib/seo";
 import AdLikeButton from "@/components/AdLikeButton";
 import { formatCount } from "@/lib/utils";
 
@@ -28,72 +30,34 @@ function getTimeAgo(dateStr: string): string {
   return `${Math.floor(hours / 24)}d ago`;
 }
 
-type DbAd = {
-  id: string;
-  title: string;
-  description: string;
-  price_lkr: number | null;
-  image_url: string | null;
-  additional_image_urls: string[] | null;
-  badge: string | null;
-  cashback: boolean;
-  category: string;
-  created_at: string;
-  approved_at: string | null;
-  view_count: number;
-  favorite_count: number;
-  contact_phone: string | null;
-  location: string | null;
-  city: string | null;
-  verified_member: boolean;
-  slug: string | null;
-};
-
 const AdPage = () => {
   const { slug } = useParams<{ slug: string }>();
-  const [ad, setAd] = useState<DbAd | null>(null);
-  const [loading, setLoading] = useState(true);
+  const { data, isLoading: loading, isError, refetch } = usePublicResults<DbAd>("ad", { slug: slug || "" }, !!slug);
+  const ad = data?.[0];
   const [selectedImageIndex, setSelectedImageIndex] = useState(0);
   const [isFavorited, setIsFavorited] = useState(false);
   const [viewCount, setViewCount] = useState(0);
 
   useEffect(() => {
+    setSelectedImageIndex(0);
+    setIsFavorited(false);
+    if (!ad) return;
     let cancelled = false;
-    const fetchAd = async () => {
-      setLoading(true);
-      setAd(null);
-      setSelectedImageIndex(0);
-      setIsFavorited(false);
-      const { data } = await (supabase as any)
-        .from("ads")
-        .select("id, title, description, price_lkr, image_url, additional_image_urls, badge, cashback, category, created_at, approved_at, view_count, favorite_count, contact_phone, location, city, verified_member, slug")
-        .eq("slug", slug)
-        .eq("status", "approved")
-        .maybeSingle();
-
-      if (cancelled) return;
-      if (data) {
-        setAd(data as DbAd);
-        setViewCount(data.view_count || 0);
-        supabase.rpc("increment_view_count", { _ad_id: data.id });
-        setViewCount((v) => v + 1);
-
-        const { data: { session } } = await supabase.auth.getSession();
-        if (session?.user) {
-          const { data: fav } = await supabase
-            .from("ad_favorites")
-            .select("id")
-            .eq("ad_id", data.id)
-            .eq("user_id", session.user.id)
-            .maybeSingle();
-          if (!cancelled) setIsFavorited(!!fav);
-        }
-      }
-      if (!cancelled) setLoading(false);
+    setViewCount(ad.view_count || 0);
+    // PostgREST queries are lazy. Execute this once and don't block rendering on it.
+    supabase.rpc("increment_view_count", { _ad_id: ad.id }).then(({ error }) => {
+      if (!error && !cancelled) setViewCount(v => v + 1);
+    });
+    const checkSaved = async () => {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session?.user || cancelled) return;
+      const { data: fav } = await supabase.from("ad_favorites").select("id")
+        .eq("ad_id", ad.id).eq("user_id", session.user.id).maybeSingle();
+      if (!cancelled) setIsFavorited(!!fav);
     };
-    if (slug) fetchAd();
+    void checkSaved();
     return () => { cancelled = true; };
-  }, [slug]);
+  }, [ad?.id]);
 
   const toggleFavorite = async () => {
     if (!ad) return;
@@ -105,16 +69,18 @@ const AdPage = () => {
     }
 
     if (isFavorited) {
-      await supabase.from("ad_favorites").delete().eq("ad_id", ad.id).eq("user_id", session.user.id);
+      const { error } = await supabase.from("ad_favorites").delete().eq("ad_id", ad.id).eq("user_id", session.user.id);
+      if (error) { (await import("sonner")).toast.error("Couldn’t remove the saved ad."); return; }
       setIsFavorited(false);
     } else {
       const { error } = await supabase.from("ad_favorites").insert({ ad_id: ad.id, user_id: session.user.id });
       if (!error || (error as any).code === "23505") {
         setIsFavorited(true);
-      }
+      } else (await import("sonner")).toast.error("Couldn’t save the ad.");
     }
   };
 
+  if (isError) return <><Navbar /><LoadError retry={refetch} /></>;
   if (loading) {
     return (
       <div className="min-h-screen bg-background">
@@ -143,17 +109,6 @@ const AdPage = () => {
   const { title: metaTitle, description: metaDesc, page: jsonLd } = listingMetadata(ad, canonicalUrl);
   const district = ad.location && districts.includes(ad.location) ? ad.location : null;
 
-  const breadcrumbJsonLd = {
-    "@context": "https://schema.org",
-    "@type": "BreadcrumbList",
-    itemListElement: [
-      { "@type": "ListItem", position: 1, name: "Home", item: SITE_URL },
-      ...(district ? [{ "@type": "ListItem", position: 2, name: district, item: `${SITE_URL}/district/${districtToSlug(district)}` }] : []),
-      { "@type": "ListItem", position: district ? 3 : 2, name: ad.category, item: `${SITE_URL}/${categorySlugMap[ad.category] || ad.category}` },
-      { "@type": "ListItem", position: district ? 4 : 3, name: ad.title, item: canonicalUrl },
-    ],
-  };
-
   return (
     <div className="min-h-screen bg-background">
       <Helmet>
@@ -163,11 +118,10 @@ const AdPage = () => {
         <meta property="og:title" content={metaTitle} />
         <meta property="og:description" content={metaDesc} />
         <meta property="og:url" content={canonicalUrl} />
-        {allImages[0] && <meta property="og:image" content={allImages[0]} />}
-        <meta property="og:type" content="article" />
+        <meta property="og:image" content={allImages[0] || SITE_URL + "/logo.png"} />
+        <meta property="og:type" content="website" />
         <meta property="og:site_name" content="Ads SL" />
         <script type="application/ld+json">{JSON.stringify(jsonLd)}</script>
-        <script type="application/ld+json">{JSON.stringify(breadcrumbJsonLd)}</script>
       </Helmet>
 
       <Navbar />
@@ -191,6 +145,7 @@ const AdPage = () => {
         {/* Main Image */}
         <div className="w-full rounded-lg overflow-hidden bg-muted aspect-video mb-4">
           <img
+            fetchPriority="high"
             src={allImages[selectedImageIndex] || "/placeholder.svg"}
             alt={`${ad.title} - ${ad.category} ad in ${ad.location || "Sri Lanka"}`}
             className="w-full h-full object-cover"
@@ -227,7 +182,7 @@ const AdPage = () => {
           )}
         </div>
 
-        <h1 className="text-2xl sm:text-3xl font-bold text-foreground mb-2">{ad.title}</h1>
+        <h1 className="text-2xl sm:text-3xl font-bold break-words text-foreground mb-2">{ad.title}</h1>
 
         {/* Meta info */}
         <div className="flex items-center gap-4 text-sm text-muted-foreground mb-4 flex-wrap">
@@ -268,7 +223,7 @@ const AdPage = () => {
             </p>
           )}
           <h2 className="font-semibold text-lg text-foreground mb-2">Description</h2>
-          <p className="text-muted-foreground leading-relaxed whitespace-pre-line">{ad.description}</p>
+          <p className="text-muted-foreground leading-relaxed whitespace-pre-line break-words">{ad.description}</p>
         </div>
 
         {/* Contact */}
@@ -327,7 +282,7 @@ const AdPage = () => {
                 Is this ad verified on Ads SL?
               </summary>
               <p className="text-sm text-muted-foreground mt-2 leading-relaxed">
-                All ads on Ads SL are reviewed by our moderation team. Look for the "Verified Member" badge for additional trust and authentication.
+                A Verified Member badge refers to the advertiser. Always confirm the details of the individual listing.
               </p>
             </details>
 
@@ -336,7 +291,7 @@ const AdPage = () => {
                 How safe is buying/selling on Ads SL?
               </summary>
               <p className="text-sm text-muted-foreground mt-2 leading-relaxed">
-                For maximum safety: meet in public places, verify the seller's identity, and use secure payment methods. Report any suspicious activity to our support team.
+                Meet in a public place. Never share banking codes or send a deposit under pressure. Report suspicious activity to Ads SL support.
               </p>
             </details>
 
@@ -345,7 +300,7 @@ const AdPage = () => {
                 Can I report this ad?
               </summary>
               <p className="text-sm text-muted-foreground mt-2 leading-relaxed">
-                Yes. Contact our support team via email or WhatsApp if you encounter fraudulent or inappropriate listings.
+                Yes. Copy this page’s address and <Link to="/contact" className="underline">send it to Ads SL support</Link> with a description of the issue.
               </p>
             </details>
           </div>
@@ -353,9 +308,6 @@ const AdPage = () => {
 
         {/* SEO Footer */}
         <footer className="mt-8 border-t border-border pt-6 pb-4 text-muted-foreground text-xs space-y-2">
-          <p>
-            Find the best {ad.category} ads in {ad.location || "Sri Lanka"} on Ads SL. Browse classified ads across all 25 districts including Colombo, Kandy, Galle, and more.
-          </p>
           <div className="flex flex-wrap gap-2 mt-4">
             <Link to="/about" className="hover:text-primary">About Us</Link>
             <span>•</span>

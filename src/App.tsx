@@ -1,16 +1,13 @@
+import { lazy, Suspense } from "react";
 import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route } from "react-router-dom";
-import { HelmetProvider, Helmet } from "react-helmet-async";
+import { HelmetProvider } from "react-helmet-async";
 import { SpeedInsights } from "@vercel/speed-insights/react";
 import Index from "./pages/Index";
 import Auth from "./pages/Auth";
-import PostAd from "./pages/PostAd";
-import MyAds from "./pages/MyAds";
-import SavedAds from "./pages/SavedAds";
-import AdminAds from "./pages/AdminAds";
 import AdminRoute from "./components/AdminRoute";
 import ResetPassword from "./pages/ResetPassword";
 import Blogs from "./pages/Blogs";
@@ -24,22 +21,21 @@ import Terms from "./pages/Terms";
 import Contact from "./pages/Contact";
 import NotFound from "./pages/NotFound";
 
+const AdminAds = lazy(() => import("./pages/AdminAds"));
+const PostAd = lazy(() => import("./pages/PostAd"));
+const MyAds = lazy(() => import("./pages/MyAds"));
+const SavedAds = lazy(() => import("./pages/SavedAds"));
+
 const queryClient = new QueryClient();
 
 const App = () => (
   <HelmetProvider>
-    <Helmet>
-      <script
-        async
-        src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-8422852428242049"
-        crossOrigin="anonymous"
-      />
-    </Helmet>
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
         <Toaster />
         <Sonner />
         <BrowserRouter>
+          <Suspense fallback={<p role="status" className="py-12 text-center">Loading…</p>}>
           <Routes>
             <Route path="/" element={<Index />} />
             <Route path="/auth" element={<Auth />} />
@@ -63,6 +59,7 @@ const App = () => (
             {/* Catch-all */}
             <Route path="*" element={<NotFound />} />
           </Routes>
+          </Suspense>
         </BrowserRouter>
         <SpeedInsights />
       </TooltipProvider>

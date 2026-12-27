@@ -1,4 +1,5 @@
-import { searchTitle } from "./searchContent.js";
+import { categorySlugMap, districts, districtToSlug } from "./catalog.js";
+import { breadcrumbs, searchTitle } from "./searchContent.js";
 // Shared by the submission forms, React and the public HTML renderer.
 export function parsePrice(input) {
   const text = input.trim();
@@ -15,7 +16,7 @@ export function formatPrice(price) {
   });
 }
 
-export function locationLabel({ city, location }) {
+export function locationLabel({ city = null, location = null }) {
   return city && city !== location ? [city, location].filter(Boolean).join(", ") : location;
 }
 
@@ -25,9 +26,14 @@ export function listingMetadata(ad, url) {
   const description = clean(ad.description);
   const price = formatPrice(ad.price_lkr);
   const image = ad.image_url || ad.additional_image_urls?.[0];
+  const trail = [];
+  if (districts.includes(ad.location)) trail.push(["/district/" + districtToSlug(ad.location), ad.location]);
+  if (Object.hasOwn(categorySlugMap, ad.category)) trail.push(["/" + categorySlugMap[ad.category], ad.category]);
+  trail.push(["/ad/" + ad.slug, title]);
   const page = {
     "@context": "https://schema.org",
     "@type": "ItemPage",
+    breadcrumb: breadcrumbs(trail),
     name: title, description: description.slice(0, 500), url,
     ...(image && { image }),
   };

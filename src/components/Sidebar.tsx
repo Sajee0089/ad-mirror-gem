@@ -56,13 +56,13 @@ const Sidebar = ({ selectedCategory, onCategorySelect, selectedDistrict, onDistr
   return (
     <aside className="w-full md:w-64 lg:w-72 shrink-0 space-y-4">
       {/* How to publish */}
-      <div
-        className="bg-primary text-primary-foreground rounded-lg p-4 text-center cursor-pointer hover:bg-primary/90 transition-colors"
+      <button type="button"
+        className="w-full bg-primary text-primary-foreground rounded-lg p-4 text-center cursor-pointer hover:bg-primary/90 transition-colors"
         onClick={() => navigate(user ? "/post-ad" : "/auth")}
       >
-        <p className="font-semibold text-sm">How to publish Ads?</p>
-        <p className="text-xs opacity-80 mt-1">දැන්වීම් පලකරන පියවරක්?</p>
-      </div>
+        <span className="block font-semibold text-sm">How to publish Ads?</span>
+        <span className="block text-xs mt-1">දැන්වීම් පලකරන පියවරක්?</span>
+      </button>
 
       {/* District Filter */}
       <div className="bg-card rounded-lg shadow-sm border border-border overflow-hidden">
@@ -84,10 +84,10 @@ const Sidebar = ({ selectedCategory, onCategorySelect, selectedDistrict, onDistr
         ) : (
           <Collapsible>
             <CollapsibleTrigger className="flex items-center justify-between w-full p-4 hover:bg-muted/50 transition-colors">
-              <h3 className="font-bold text-base flex items-center gap-2">
+              <span className="font-bold text-base flex items-center gap-2">
                 <MapPin className="w-4 h-4 text-primary" />
                 Filter by District
-              </h3>
+              </span>
               <ChevronDown className="w-4 h-4 text-muted-foreground transition-transform duration-200" />
             </CollapsibleTrigger>
             <CollapsibleContent>
@@ -141,10 +141,10 @@ const Sidebar = ({ selectedCategory, onCategorySelect, selectedDistrict, onDistr
         ) : (
           <Collapsible>
             <CollapsibleTrigger className="flex items-center justify-between w-full p-4 hover:bg-primary/5 transition-colors group">
-              <h3 className="font-bold text-base flex items-center gap-2">
+              <span className="font-bold text-base flex items-center gap-2">
                 <span className="bg-primary/10 text-primary rounded-md p-1 text-xs">📂</span>
                 Top Categories
-              </h3>
+              </span>
               <ChevronDown className="w-4 h-4 text-muted-foreground transition-transform duration-200 group-data-[state=open]:rotate-180" />
             </CollapsibleTrigger>
             <CollapsibleContent>
@@ -170,6 +170,7 @@ const Sidebar = ({ selectedCategory, onCategorySelect, selectedDistrict, onDistr
       <div className="bg-card rounded-lg p-3 shadow-sm border border-border">
         <div className="flex gap-2">
           <Input
+            aria-label="Search ads"
             ref={searchInputRef}
             placeholder="Search Ads ..."
             className="text-sm"
@@ -182,12 +183,13 @@ const Sidebar = ({ selectedCategory, onCategorySelect, selectedDistrict, onDistr
             }}
           />
           {searchQuery ? (
-            <Button size="sm" variant="secondary" onClick={() => { onSearchChange?.(""); searchInputRef.current?.focus(); }}>
+            <Button aria-label="Clear search" size="sm" variant="secondary" onClick={() => { onSearchChange?.(""); searchInputRef.current?.focus(); }}>
               ✕
             </Button>
           ) : null}
           <Button
             size="sm"
+            aria-label="Show search results"
             onClick={() => searchInputRef.current?.blur()}
             className="shrink-0"
           >

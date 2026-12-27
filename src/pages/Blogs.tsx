@@ -1,3 +1,6 @@
+import { LoadError, usePublicResults } from "@/components/PublicResults";
+import { blogIndex, collectionSchema, newBlogSlug } from "@/lib/searchContent";
+import PageSeo from "@/components/PageSeo";
 import Navbar from "@/components/Navbar";
 import { useState, useRef, useEffect } from "react";
 import { Button } from "@/components/ui/button";
@@ -9,7 +12,6 @@ import { BookOpen, PenLine, Calendar, ArrowLeft, Sparkles, ImagePlus, X, Trash2 
 import { useNavigate, Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
-import { Helmet } from "react-helmet-async";
 import { SITE_URL } from "@/lib/seo";
 
 type BlogPost = {
@@ -25,8 +27,7 @@ type BlogPost = {
 
 const Blogs = () => {
   const navigate = useNavigate();
-  const [blogs, setBlogs] = useState<BlogPost[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { data: blogs = [], isLoading: loading, isError, refetch: fetchBlogs } = usePublicResults<BlogPost>("blogs", {});
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [newTitle, setNewTitle] = useState("");
   const [newExcerpt, setNewExcerpt] = useState("");
@@ -39,18 +40,8 @@ const Blogs = () => {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    fetchBlogs();
     checkAdmin();
   }, []);
-
-  const fetchBlogs = async () => {
-    const { data } = await supabase
-      .from("blog_posts")
-      .select("id, title, slug, excerpt, content, author, image_url, created_at")
-      .order("created_at", { ascending: false });
-    setBlogs(data || []);
-    setLoading(false);
-  };
 
   const checkAdmin = async () => {
     const { data: { user } } = await supabase.auth.getUser();
@@ -96,14 +87,20 @@ const Blogs = () => {
         imageUrl = urlData.publicUrl;
       }
 
-      const { error } = await supabase.from("blog_posts").insert({
+      const article = {
         title: newTitle.trim(),
         excerpt: newExcerpt.trim() || null,
         content: newContent.trim(),
         author: newAuthor.trim() || "Ads SL Team",
         image_url: imageUrl,
-        user_id: user.id,
-      } as any);
+      };
+      // Preserve the user attribution and automatic slug on installations
+      // that have them. Never retry an ambiguous write or a permission error.
+      let { error } = await supabase.from("blog_posts").insert({ ...article, user_id: user.id } as any);
+      if (error?.code === "PGRST204" && error.message.includes("user_id")) {
+        const slug = newBlogSlug(article.title, crypto.randomUUID());
+        ({ error } = await supabase.from("blog_posts").insert({ ...article, slug } as any));
+      }
 
       if (error) throw error;
 
@@ -134,39 +131,14 @@ const Blogs = () => {
       toast.error("Failed to delete blog post");
     } else {
       toast.success("Blog post deleted");
-      setBlogs((prev) => prev.filter((b) => b.id !== blogId));
+      void fetchBlogs();
     }
   };
 
-  const blogListJsonLd = {
-    "@context": "https://schema.org",
-    "@type": "CollectionPage",
-    name: "Ads SL Blog",
-    description: "Tips, insights, and stories from Sri Lanka's leading classified ads platform.",
-    url: `${SITE_URL}/blogs`,
-    mainEntity: {
-      "@type": "ItemList",
-      itemListElement: blogs.map((blog, i) => ({
-        "@type": "ListItem",
-        position: i + 1,
-        url: `${SITE_URL}/blog/${blog.slug}`,
-        name: blog.title,
-      })),
-    },
-  };
-
+  const schema = collectionSchema("/blogs", blogIndex, blogs, "blog");
   return (
     <div className="min-h-screen bg-background">
-      <Helmet>
-        <title>Blog - Tips & Insights for Classified Ads Sri Lanka | Ads SL</title>
-        <meta name="description" content="Read tips, insights, and stories about classified ads in Sri Lanka. Learn how to post free ads, stay safe online, and find the best deals on Ads SL." />
-        <link rel="canonical" href={`${SITE_URL}/blogs`} />
-        <meta property="og:title" content="Blog - Tips & Insights | Ads SL" />
-        <meta property="og:description" content="Tips, insights, and stories from Sri Lanka's leading classified ads platform." />
-        <meta property="og:url" content={`${SITE_URL}/blogs`} />
-        <meta property="og:type" content="website" />
-        <script type="application/ld+json">{JSON.stringify(blogListJsonLd)}</script>
-      </Helmet>
+      <PageSeo title={blogIndex.title} description={blogIndex.description} canonical={SITE_URL + "/blogs"} schema={schema} />
 
       <Navbar />
 
@@ -182,7 +154,7 @@ const Blogs = () => {
               </h1>
             </div>
             <p className="text-primary-foreground/80 text-base md:text-lg mb-6">
-              Tips, insights, and stories from Sri Lanka's leading classified ads platform
+              {blogIndex.description}
             </p>
             <div className="flex gap-3 justify-center flex-wrap">
               <Button variant="secondary" size="sm" onClick={() => navigate("/")} className="gap-1">
@@ -205,7 +177,7 @@ const Blogs = () => {
           <h2 className="text-xl font-bold text-foreground">Latest Posts</h2>
         </div>
 
-        {loading ? (
+        {isError ? <LoadError retry={fetchBlogs} /> : loading ? (
           <div className="flex justify-center py-12">
             <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary" />
           </div>
@@ -214,7 +186,8 @@ const Blogs = () => {
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {blogs.map((blog) => (
-              <Link key={blog.id} to={`/blog/${blog.slug}`} className="relative group">
+              <div key={blog.id} className="relative group">
+                <Link to={"/blog/" + blog.slug} className="block h-full">
                 <Card className="cursor-pointer overflow-hidden border-border/60 hover:shadow-lg hover:shadow-primary/10 transition-all duration-300 hover:-translate-y-1 h-full">
                   {blog.image_url && (
                     <div className="aspect-video overflow-hidden">
@@ -235,16 +208,17 @@ const Blogs = () => {
                     <p className="text-xs font-medium text-primary pt-1">Read more →</p>
                   </CardContent>
                 </Card>
+                </Link>
                 {isAdmin && (
                   <button
                     onClick={(e) => handleDelete(blog.id, e)}
-                    className="absolute top-2 right-2 z-10 bg-destructive text-destructive-foreground rounded-full p-1.5 opacity-0 group-hover:opacity-100 transition-opacity shadow-md"
+                    className="absolute top-2 right-2 z-10 bg-destructive text-destructive-foreground rounded-full p-1.5 md:opacity-0 md:group-hover:opacity-100 focus-visible:opacity-100 transition-opacity shadow-md"
                     title="Delete blog post"
                   >
                     <Trash2 className="w-4 h-4" />
                   </button>
                 )}
-              </Link>
+              </div>
             ))}
           </div>
         )}

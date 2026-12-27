@@ -53,7 +53,7 @@ const AdCard = ({ ad, onClick, isAdmin, onDelete }: { ad: AdType; onClick?: () =
             e.stopPropagation();
             onDelete?.(ad);
           }}
-          className="absolute top-1.5 right-1.5 z-10 bg-destructive text-destructive-foreground rounded-full p-1.5 opacity-0 group-hover:opacity-100 transition-opacity hover:bg-destructive/80"
+          className="absolute top-1.5 right-1.5 z-10 bg-destructive text-destructive-foreground rounded-full p-1.5 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity hover:bg-destructive/80"
           title="Delete ad"
         >
           <Trash2 className="w-3.5 h-3.5" />
@@ -86,9 +86,9 @@ const AdCard = ({ ad, onClick, isAdmin, onDelete }: { ad: AdType; onClick?: () =
               </span>
             )}
           </div>
-          <h3 className="font-semibold text-sm sm:text-base leading-snug line-clamp-2 mb-1 sm:mb-1.5 pr-12 sm:pr-16">
+          <h2 className="font-semibold text-sm sm:text-base leading-snug line-clamp-2 mb-1 sm:mb-1.5 pr-12 sm:pr-16">
             {ad.title}
-          </h3>
+          </h2>
           <p className="text-xs sm:text-sm text-muted-foreground line-clamp-3 mb-2 sm:mb-3">
             {ad.description}
           </p>

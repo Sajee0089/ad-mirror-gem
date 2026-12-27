@@ -1,0 +1,14 @@
+{
+  "name": "Ads SL",
+  "short_name": "Ads SL",
+  "display": "browser",
+  "start_url": "/",
+  "theme_color": "#1a2744",
+  "background_color": "#ffffff",
+  "icons": [
+    {
+      "src": "/logo.png",
+      "sizes": "1024x938"
+    }
+  ]
+}

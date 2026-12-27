@@ -15,45 +15,45 @@
     --popover: 0 0% 100%;
     --popover-foreground: 220 20% 15%;
 
-    --primary: 354 80% 55%;
+    --primary: 354 79% 45%;
     --primary-foreground: 0 0% 100%;
 
     --secondary: 220 14% 96%;
     --secondary-foreground: 220 20% 15%;
 
     --muted: 220 14% 96%;
-    --muted-foreground: 220 10% 46%;
+    --muted-foreground: 220 12% 40%;
 
-    --accent: 354 80% 55%;
+    --accent: 354 79% 45%;
     --accent-foreground: 0 0% 100%;
 
-    --destructive: 0 84% 60%;
+    --destructive: 0 77% 44%;
     --destructive-foreground: 0 0% 100%;
 
     --border: 220 13% 90%;
     --input: 220 13% 90%;
-    --ring: 354 80% 55%;
+    --ring: 354 79% 45%;
 
     --radius: 0.5rem;
 
     --sidebar-background: 0 0% 100%;
     --sidebar-foreground: 220 20% 15%;
-    --sidebar-primary: 354 80% 55%;
+    --sidebar-primary: 354 79% 45%;
     --sidebar-primary-foreground: 0 0% 100%;
     --sidebar-accent: 354 80% 96%;
     --sidebar-accent-foreground: 354 80% 40%;
     --sidebar-border: 220 13% 90%;
-    --sidebar-ring: 354 80% 55%;
+    --sidebar-ring: 354 79% 45%;
 
     --nav-background: 220 25% 20%;
     --nav-foreground: 0 0% 100%;
 
     --hero-gradient: linear-gradient(135deg, hsl(220, 25%, 20%) 0%, hsl(354, 60%, 40%) 100%);
 
-    --badge-super: 354 80% 55%;
+    --badge-super: 354 79% 45%;
     --badge-vip: 45 100% 50%;
     --badge-nra: 200 80% 50%;
-    --badge-cashback: 145 60% 42%;
+    --badge-cashback: 145 65% 28%;
   }
 
   .dark {

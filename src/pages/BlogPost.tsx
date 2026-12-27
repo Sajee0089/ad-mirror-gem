@@ -1,10 +1,10 @@
 import RelatedLinks from "@/components/RelatedLinks";
-import { articleBlocks, excerpt, searchTitle } from "@/lib/searchContent";
-import { useEffect, useState } from "react";
+import { articleBlocks, articleSchema, searchTitle } from "@/lib/searchContent";
+import { LoadError, usePublicResults } from "@/components/PublicResults";
 import { useParams, Link } from "react-router-dom";
 import { Helmet } from "react-helmet-async";
 import Navbar from "@/components/Navbar";
-import { supabase } from "@/integrations/supabase/client";
+
 import { Button } from "@/components/ui/button";
 import { ArrowLeft, Calendar, User } from "lucide-react";
 import { SITE_URL } from "@/lib/seo";
@@ -23,27 +23,9 @@ type BlogPostType = {
 
 const BlogPost = () => {
   const { slug } = useParams<{ slug: string }>();
-  const [post, setPost] = useState<BlogPostType | null>(null);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    let cancelled = false;
-    const fetchPost = async () => {
-      setLoading(true);
-      if (!slug) return;
-      const { data } = await supabase
-        .from("blog_posts")
-        .select("*")
-        .eq("slug", slug)
-        .maybeSingle();
-      if (cancelled) return;
-      setPost(data);
-      setLoading(false);
-    };
-    fetchPost();
-    return () => { cancelled = true; };
-  }, [slug]);
-
+  const { data, isLoading: loading, isError, refetch } = usePublicResults<BlogPostType>("blog", { slug: slug || "" }, !!slug);
+  const post = data?.[0];
+  if (isError) return <><Navbar /><LoadError retry={refetch} /></>;
   if (loading) {
     return (
       <div className="min-h-screen bg-background">
@@ -70,28 +52,8 @@ const BlogPost = () => {
   }
 
   const metaTitle = searchTitle(post.title);
-  const metaDescription = excerpt(post.excerpt || post.content, 160);
-  const canonicalUrl = `${SITE_URL}/blog/${post.slug}`;
-  const publishDate = new Date(post.created_at).toISOString();
-  const modifiedDate = new Date(post.updated_at).toISOString();
-
-  const jsonLd = {
-    "@context": "https://schema.org",
-    "@type": "BlogPosting",
-    headline: post.title,
-    description: metaDescription,
-    image: post.image_url || `${SITE_URL}/logo.png`,
-    author: { "@type": "Person", name: post.author },
-    publisher: {
-      "@type": "Organization",
-      name: "Ads SL",
-      logo: { "@type": "ImageObject", url: `${SITE_URL}/logo.png` },
-    },
-    datePublished: publishDate,
-    dateModified: modifiedDate,
-    mainEntityOfPage: { "@type": "WebPage", "@id": canonicalUrl },
-    url: canonicalUrl,
-  };
+  const jsonLd = articleSchema(post);
+  const { description: metaDescription, url: canonicalUrl, datePublished: publishDate, dateModified: modifiedDate } = jsonLd;
 
   return (
     <div className="min-h-screen bg-background">
@@ -103,10 +65,10 @@ const BlogPost = () => {
         <meta property="og:title" content={metaTitle} />
         <meta property="og:description" content={metaDescription} />
         <meta property="og:url" content={canonicalUrl} />
-        {post.image_url && <meta property="og:image" content={post.image_url} />}
+        <meta property="og:image" content={post.image_url || SITE_URL + "/logo.png"} />
         <meta property="article:published_time" content={publishDate} />
         <meta property="article:modified_time" content={modifiedDate} />
-        <meta property="article:author" content={post.author} />
+        {jsonLd.author && <meta property="article:author" content={jsonLd.author.name} />}
         <script type="application/ld+json">{JSON.stringify(jsonLd)}</script>
       </Helmet>
 
@@ -132,9 +94,9 @@ const BlogPost = () => {
           {post.title}
         </h1>
 
-        <div className="flex items-center gap-4 text-sm text-muted-foreground mb-6">
+        <div className="flex flex-wrap items-center gap-4 text-sm text-muted-foreground mb-6">
           <span className="flex items-center gap-1">
-            <User className="w-4 h-4" /> {post.author}
+            <User className="w-4 h-4" /> {jsonLd.author?.name || "Published by Ads SL"}
           </span>
           <span className="flex items-center gap-1">
             <Calendar className="w-4 h-4" />

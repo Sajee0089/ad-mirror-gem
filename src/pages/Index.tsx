@@ -1,3 +1,4 @@
+import { asCard, type DbAd } from "@/lib/adCards";
 import { homeSearch } from "@/lib/homeSearch";
 import { loadBatch } from "@/lib/homeFeed";
 import { homePageSize } from "@/lib/publicListings";
@@ -15,39 +16,8 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { districts } from "@/data/districts";
-import { getDistrictUrl, getCategoryUrl, categorySlugMap, getAdUrl, SITE_URL } from "@/lib/seo";
+import { getDistrictUrl, getCategoryUrl, categorySlugMap } from "@/lib/seo";
 import PageSeo from "@/components/PageSeo";
-
-function getTimeAgo(dateStr: string): string {
-  const diff = Date.now() - new Date(dateStr).getTime();
-  const mins = Math.floor(diff / 60000);
-  if (mins < 1) return "Just now";
-  if (mins < 60) return `${mins}m ago`;
-  const hours = Math.floor(mins / 60);
-  if (hours < 24) return `${hours}h ago`;
-  return `${Math.floor(hours / 24)}d ago`;
-}
-
-type DbAd = {
-  id: string;
-  title: string;
-  description: string;
-  image_url: string | null;
-  additional_image_urls: string[] | null;
-  badge: string | null;
-  cashback: boolean;
-  category: string;
-  created_at: string;
-  approved_at: string | null;
-  view_count: number;
-  price_lkr: number | null;
-  favorite_count: number;
-  contact_phone: string | null;
-  location: string | null;
-  city: string | null;
-  verified_member: boolean;
-  slug: string | null;
-};
 
 const Index = () => {
   const [cachedAds] = useState(() => {
@@ -148,26 +118,9 @@ const Index = () => {
     else { toast.success("Ad deleted"); setDbAds(ads => ads.filter(item => item.id !== ad.dbId)); setAttempt(n => n + 1); }
   };
 
-  const dbAdCards: AdType[] = dbAds.map((ad, idx) => ({
-    id: 1000 + idx,
-    dbId: ad.id,
-    price_lkr: ad.price_lkr,
-    title: ad.title,
-    description: ad.description,
-    image: ad.image_url || "https://images.unsplash.com/photo-1506744038136-46273834b3fb?w=300&h=200&fit=crop",
-    badge: (ad.badge || "nra") as "super" | "vip" | "nra",
-    cashback: ad.cashback || false,
-    likes: String(ad.favorite_count || 0),
-    views: String(ad.view_count || 0),
-    timeAgo: getTimeAgo(ad.approved_at || ad.created_at),
-    category: ad.category,
-    contact_phone: ad.contact_phone || undefined,
-    additionalImages: ad.additional_image_urls || [],
-    location: ad.location || undefined,
-    city: ad.city || undefined,
-    verified_member: ad.verified_member || false,
-    slug: ad.slug || undefined
-  }));
+  const dbAdCards = dbAds.map(asCard);
+  const availableDistricts = districts.filter(name => dbAds.some(ad => ad.location === name));
+  const availableCategories = Object.keys(categorySlugMap).filter(name => dbAds.some(ad => ad.category === name));
 
   const filteredAds = dbAdCards.filter((ad) => {
     if (selectedCategory && ad.category !== selectedCategory) return false;
@@ -262,11 +215,12 @@ const Index = () => {
           <main className="flex-1 min-w-0">
             <HeroBanner />
             <div className="md:hidden mb-3"><Sidebar selectedCategory={selectedCategory} onCategorySelect={setSelectedCategory} selectedDistrict={selectedDistrict} onDistrictSelect={selectDistrict} selectedCity={selectedCity} onCitySelect={setSelectedCity} searchQuery={searchQuery} onSearchChange={setSearchQuery} /></div>
+            <h1 className="mb-3 text-lg font-semibold sm:text-xl">{homeSearch.h1}</h1>
             {(selectedCategory || selectedDistrict) && (
               <div className="flex items-center gap-2 mb-4 flex-wrap">
                 {selectedCategory && <span className="text-sm">Category: <span className="text-primary">{selectedCategory}</span></span>}
                 {selectedDistrict && <span className="text-sm">District: <span className="text-primary">{selectedDistrict}{selectedCity && " / " + selectedCity}</span></span>}
-                <button onClick={() => { setSelectedCategory(null); selectDistrict(null); }} className="text-xs text-muted-foreground underline">Clear Filters</button>
+                <button onClick={() => { setSelectedCategory(null); selectDistrict(null); setSearchQuery(""); }} className="text-xs text-muted-foreground underline">Clear Filters</button>
               </div>
             )}
             <div ref={adGridRef} className="bg-card/50 rounded-lg shadow-sm" style={{ border: '1px solid #e2e8f0' }}>
@@ -280,21 +234,40 @@ const Index = () => {
                 </div>
               )}
               {loading ? (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3">{Array.from({ length: 6 }).map((_, i) => <div key={i} className="rounded-lg bg-muted animate-pulse h-48" />)}</div>
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 p-3">{Array.from({ length: 6 }).map((_, i) => <div key={i} className="rounded-lg bg-muted animate-pulse h-48" />)}</div>
               ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3">
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 p-3">
                   {paginatedAds.map((ad) => <AdCard key={`${ad.category}-${ad.dbId}`} ad={ad} onClick={() => handleAdClick(ad)} isAdmin={isAdmin} onDelete={handleDeleteAd} />)}
                 </div>
               )}
               {filteredAds.length === 0 && !loading && !loadFailed && <div className="text-center py-12">No ads found.</div>}
               {totalPages > 1 && (
-                <div className="flex justify-center gap-1.5 mt-6 pb-4">
+                <div className="flex flex-wrap justify-center gap-1.5 mt-6 pb-4">
                   <Button variant="outline" size="sm" onClick={() => setCurrentPage(p => Math.max(1, p - 1))} disabled={currentPage === 1}>Prev</Button>
-                  {getPageNumbers().map((p, i) => typeof p === "string" ? <span key={i} className="px-2">...</span> : <Button key={p} variant={currentPage === p ? "default" : "outline"} size="sm" onClick={() => setCurrentPage(p as number)}>{p}</Button>)}
+                  {getPageNumbers().map((p, i) => typeof p === "string" ? <span key={i} className="px-2">...</span> : <Button key={p} aria-current={currentPage === p ? "page" : undefined} variant={currentPage === p ? "default" : "outline"} size="sm" onClick={() => setCurrentPage(p as number)}>{p}</Button>)}
                   <Button variant="outline" size="sm" onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))} disabled={currentPage === totalPages}>Next</Button>
                 </div>
               )}
             </div>
+            {dbAds.length > 0 && (
+              <nav className="mt-6 border-t pt-4" aria-label="Browse current listings">
+                {[
+                  { heading: "Browse Sri Lanka ads by district", names: availableDistricts, url: getDistrictUrl },
+                  { heading: "Categories with listings", names: availableCategories, url: getCategoryUrl },
+                ].map(({ heading, names, url }) => names.length > 0 && (
+                  <div key={heading} className="mb-4">
+                    <h2 className="text-lg font-semibold mb-2">{heading}</h2>
+                    <ul className="flex flex-wrap gap-2 text-sm">
+                      {names.map(name => (
+                        <li key={name}>
+                          <Link className="block rounded-md bg-secondary px-3 py-2 hover:underline" to={url(name)}>{name}</Link>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ))}
+              </nav>
+            )}
             <section className="mt-6 mb-4 border-t pt-4" aria-labelledby="directory-help">
               <h2 id="directory-help" className="text-lg font-semibold">{homeSearch.relatedHeading}</h2>
               <p className="mt-2 text-sm text-muted-foreground">{homeSearch.intro}</p>

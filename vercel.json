@@ -29,11 +29,11 @@
       "destination": "/:page.html"
     },
     {
-      "source": "/privacy-policy",
-      "destination": "/privacy.html"
+      "source": "/:account(auth|post-ad|my-ads|saved-ads|reset-password)",
+      "destination": "/app.html"
     },
     {
-      "source": "/(.*)",
+      "source": "/admin/ads",
       "destination": "/app.html"
     }
   ],
@@ -50,11 +50,66 @@
           "value": "DENY"
         }
       ]
+    },
+    {
+      "source": "/:account(auth|post-ad|my-ads|saved-ads|reset-password)",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
+        }
+      ]
+    },
+    {
+      "source": "/admin/ads",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
+        }
+      ]
+    },
+    {
+      "source": "/app.html",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
+        }
+      ]
     }
   ],
   "functions": {
     "api/seo.js": {
       "includeFiles": "dist/app.html"
     }
-  }
+  },
+  "trailingSlash": false,
+  "redirects": [
+    {
+      "source": "/privacy-policy",
+      "destination": "/privacy",
+      "permanent": true
+    },
+    {
+      "source": "/og-image-1200x630.jpg",
+      "destination": "/logo.png",
+      "permanent": true
+    },
+    {
+      "source": "/apple-touch-icon.png",
+      "destination": "/logo.png",
+      "permanent": true
+    },
+    {
+      "source": "/favicon-16x16.png",
+      "destination": "/logo.png",
+      "permanent": true
+    },
+    {
+      "source": "/favicon-32x32.png",
+      "destination": "/logo.png",
+      "permanent": true
+    }
+  ]
 }

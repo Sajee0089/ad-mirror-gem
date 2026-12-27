@@ -1,15 +1,15 @@
 // src/components/PageSeo.jsx
 import { Helmet } from 'react-helmet-async';
 
-const DEFAULT_OG_IMAGE = 'https://www.ads-sl.com/og-image-1200x630.jpg';
+const DEFAULT_OG_IMAGE = 'https://www.ads-sl.com/logo.png';
 
 export default function PageSeo({
   title,
   description,
   canonical,
   ogImage = DEFAULT_OG_IMAGE,
-  ogWidth = "1200",
-  ogHeight = "630",
+  ogWidth = "1024",
+  ogHeight = "938",
   ogType = 'website',
   noIndex = false,
   schema = null,
@@ -30,7 +30,7 @@ export default function PageSeo({
         name="robots"
         content={
           noIndex
-            ? 'noindex, nofollow'
+            ? 'noindex, follow'
             : 'index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1'
         }
       />
@@ -45,7 +45,6 @@ export default function PageSeo({
       <meta property="og:image:height" content={ogHeight} />
       <meta property="og:site_name" content="Ads SL" />
       <meta property="og:locale" content="en_LK" />
-      <meta property="og:locale:alternate" content="si_LK" />
 
       {/* Twitter */}
       <meta name="twitter:card" content="summary_large_image" />

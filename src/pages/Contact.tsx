@@ -3,31 +3,20 @@ import PageSeo from "@/components/PageSeo";
 import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { MessageCircle, Mail } from "lucide-react";
-import { SITE_URL } from "@/lib/seo";
+import { contactPage } from "@/lib/homeSearch";
 
 const Contact = () => {
-  const jsonLd = {
-    "@context": "https://schema.org",
-    "@type": "ContactPage",
-    name: "Contact Ads SL",
-    url: `${SITE_URL}/contact`,
-  };
-
   return (
     <div className="min-h-screen bg-background">
-      <PageSeo
-        title="Contact Us | Ads SL — Sri Lanka Classified Ads Support"
-        description="Contact Ads SL support team via WhatsApp or email. We're here to help with classified ads, posting issues, and account support across Sri Lanka."
-        canonical={`${SITE_URL}/contact`}
-        schema={jsonLd}
-      />
+      <PageSeo title={contactPage.title} description={contactPage.description}
+        canonical={contactPage.schema.url} schema={contactPage.schema} />
 
       <Navbar />
 
       <div className="max-w-2xl mx-auto px-4 py-8">
         <h1 className="text-3xl font-bold text-foreground mb-4">Contact Ads SL</h1>
         <p className="text-muted-foreground mb-6">
-          Have a question about posting an ad, your account or our platform? Our support team is happy to help.
+          For help with a specific ad, include its page link and a short description of the issue.
         </p>
 
         <div className="space-y-4">
@@ -36,9 +25,9 @@ const Contact = () => {
               <MessageCircle className="w-5 h-5 text-primary" /> WhatsApp Support
             </h2>
             <p className="text-sm text-muted-foreground mb-3">
-              Fastest way to reach us. Available daily.
+              Message us about publishing, updating or reporting an ad.
             </p>
-            <Button asChild>
+            <Button asChild className="h-auto whitespace-normal break-words">
               <a href="https://wa.me/94789663179" target="_blank" rel="noopener noreferrer">
                 Chat on WhatsApp (+94 78 966 3179)
               </a>
@@ -50,7 +39,7 @@ const Contact = () => {
               <Mail className="w-5 h-5 text-primary" /> Email
             </h2>
             <p className="text-sm text-muted-foreground mb-3">
-              For non-urgent inquiries, write to us at:
+              You can also reach us by email.
             </p>
             <a href="mailto:support@ads-sl.com" className="text-primary hover:underline">
               support@ads-sl.com

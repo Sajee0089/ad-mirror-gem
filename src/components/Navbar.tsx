@@ -2,11 +2,10 @@ import { RefreshCw, LogIn, LogOut, PlusCircle, List, Shield, Menu, Users, Heart,
 import logoImg from "@/assets/logo.png";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTrigger, SheetTitle, SheetDescription } from "@/components/ui/sheet";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
-import { useIsMobile } from "@/hooks/use-mobile";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 
@@ -14,13 +13,20 @@ const Navbar = () => {
   const navigate = useNavigate();
   const [user, setUser] = useState<any>(null);
   const [isAdmin, setIsAdmin] = useState(false);
-  const isMobile = useIsMobile();
+  const [isMobile, setIsMobile] = useState(() => window.innerWidth < 1152);
+  useEffect(() => {
+    const media = window.matchMedia("(max-width: 1151px)");
+    const resize = () => setIsMobile(media.matches);
+    media.addEventListener("change", resize);
+    return () => media.removeEventListener("change", resize);
+  }, []);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [alertsOpen, setAlertsOpen] = useState(false);
   const [subEmail, setSubEmail] = useState("");
   const [subLoading, setSubLoading] = useState(false);
 
   const handleSubscribe = async () => {
-    if (!subEmail.trim() || !subEmail.includes("@")) {
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(subEmail.trim())) {
       toast.error("Please enter a valid email");
       return;
     }
@@ -86,7 +92,7 @@ const Navbar = () => {
         <Heart className="w-4 h-4 mr-1" />
         My Saved Ads
       </Button>
-      <Button variant="outline" size="sm" className="border-nav-foreground/30 text-nav-foreground hover:bg-nav-foreground/10 bg-transparent w-full sm:w-auto justify-start sm:justify-center" onClick={() => setAlertsOpen(true)}>
+      <Button variant="outline" size="sm" className="border-nav-foreground/30 text-nav-foreground hover:bg-nav-foreground/10 bg-transparent w-full sm:w-auto justify-start sm:justify-center" onClick={() => { setMenuOpen(false); setAlertsOpen(true); }}>
         <Bell className="w-4 h-4 mr-1" />
         Ad Alerts
       </Button>
@@ -122,15 +128,15 @@ const Navbar = () => {
 
   return (
     <nav className="bg-nav text-nav-foreground px-3 sm:px-4 py-3 flex items-center justify-between sticky top-0 z-50 shadow-md">
-      <div className="flex items-center gap-2 sm:gap-3 cursor-pointer" onClick={() => navigate("/")}>
+      <Link to="/" className="flex items-center gap-2 sm:gap-3" aria-label="Ads SL home">
         <img src={logoImg} alt="Ads SL Logo" className="w-9 h-9 sm:w-10 sm:h-10 rounded-full object-cover" />
         <span className="text-base sm:text-lg font-bold tracking-tight">Ads SL</span>
-      </div>
+      </Link>
 
       {isMobile ? (
-        <Sheet>
+        <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
           <SheetTrigger asChild>
-            <Button variant="ghost" size="sm" className="text-nav-foreground p-1">
+            <Button aria-label="Open menu" variant="ghost" size="sm" className="text-nav-foreground p-1">
               <Menu className="w-7 h-7" />
             </Button>
           </SheetTrigger>
@@ -163,6 +169,7 @@ const Navbar = () => {
             <Input
               placeholder="Your email..."
               type="email"
+              aria-label="Alert email address"
               value={subEmail}
               onChange={(e) => setSubEmail(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && handleSubscribe()}

@@ -1,3 +1,6 @@
+import { publisher } from "./homeSearch.js";
+import { SITE_URL, categorySlugMap, districts, districtToSlug } from "./catalog.js";
+
 // Keep the initial HTML and the titles after client navigation consistent.
 const segmenter = typeof Intl.Segmenter === "function"
   ? new Intl.Segmenter("si", { granularity: "grapheme" }) : null;
@@ -46,4 +49,95 @@ export function articleBlocks(content) {
     const parts = line.split(/(https:\/\/www\.ads-sl\.com\/(?:[a-z0-9-]+(?:\/[a-z0-9-]+)?)?)(?=[\s).,"”]|$)/gi);
     return { heading, parts };
   });
+}
+
+export const blogIndex = {
+  title: "Ads SL Blog | Sri Lanka Classifieds",
+  h1: "Ads SL Blog",
+  description: "Guides to finding Sri Lanka ads, comparing listings and writing an ad that gets useful replies.",
+};
+
+// The legacy importer used the author field for URL slugs on some posts.
+// Do not describe these identifiers as authors.
+export function articleAuthor(value) {
+  const name = value?.trim();
+  return name && !/^[a-z0-9]+(?:-[a-z0-9]+){2,}$/i.test(name) ? name : "";
+}
+
+export function articleSchema(post) {
+  const url = SITE_URL + "/blog/" + post.slug;
+  const author = articleAuthor(post.author);
+  return {
+    "@context": "https://schema.org", "@type": "BlogPosting",
+    url, headline: post.title, description: excerpt(post.excerpt || post.content, 160),
+    mainEntityOfPage: { "@type": "WebPage", "@id": url },
+    publisher: { "@type": "Organization", "@id": publisher["@id"], name: publisher.name, url: publisher.url },
+    ...(author && { author: { "@type": /^Ads SL( Team)?$/i.test(author) ? "Organization" : "Person", name: author } }),
+    ...(post.image_url && { image: post.image_url }),
+    ...(post.created_at && { datePublished: post.created_at }),
+    ...(post.updated_at && { dateModified: post.updated_at }),
+  };
+}
+
+export function breadcrumbs(entries) {
+  return {
+    "@type": "BreadcrumbList",
+    itemListElement: [["/", "Home"], ...entries].map(([path, name], index) => ({
+      "@type": "ListItem", position: index + 1, item: SITE_URL + path, name,
+    })),
+  };
+}
+
+export function collectionSchema(path, meta, items, kind, trail = []) {
+  const links = items.filter(row => /^[a-z0-9_-]+$/i.test(row.slug || "") && row.title);
+  if (!links.length) return null;
+  return {
+    "@context": "https://schema.org", "@type": "CollectionPage",
+    name: meta.h1, url: SITE_URL + path, description: meta.description,
+    breadcrumb: breadcrumbs([...trail, [path, meta.h1]]),
+    mainEntity: {
+      "@type": "ItemList", numberOfItems: links.length,
+      itemListElement: links.map((row, i) => ({
+        "@type": "ListItem", position: i + 1, name: row.title, url: SITE_URL + "/" + kind + "/" + row.slug,
+      })),
+    },
+  };
+}
+
+// Give both renderers the same public links and local information.
+// Never generate district/category pages from arbitrary user text.
+export function directoryInfo(category, district, items) {
+  const slug = category && categorySlugMap[category];
+  const area = district && districtToSlug(district);
+  const districtPath = "/district/" + area;
+  const path = slug ? (area ? "/" + area : "") + "/" + slug : districtPath;
+  const meta = directoryMeta(category, district);
+  const trail = district && category ? [[districtPath, district]] : [];
+  const related = [];
+  if (category && district) {
+    related.push([districtPath, "All ads in " + district], ["/" + slug, category + " across Sri Lanka"]);
+  } else if (category) {
+    for (const name of districts) {
+      if (items.some(ad => ad.location === name)) related.push(["/" + districtToSlug(name) + "/" + slug, category + " in " + name]);
+    }
+  } else {
+    for (const [name, part] of Object.entries(categorySlugMap)) {
+      if (items.some(ad => ad.category === name)) related.push(["/" + area + "/" + part, name + " in " + district]);
+    }
+  }
+  const cities = [...new Set(items.map(item => item.city).filter(Boolean))].sort();
+  const local = district && cities.length ? " Cities include " + cities.slice(0, 5).join(", ") + "." : "";
+  const intro = items.length
+    ? items.length + (items.length === 1 ? " listing" : " listings") + " in " + (district || "Sri Lanka") + ", newest first." + local
+    : "No listings are available in " + (district || "Sri Lanka") + " for this selection.";
+  return {
+    ...meta, path, intro, related, trail,
+    relatedHeading: category && district ? "Browse more" : category ? "Browse by district" : "Browse by category",
+  };
+}
+
+// Only needed when a schema lacks the automatic blog slug trigger.
+export function newBlogSlug(title, id) {
+  const stem = title.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 72).replace(/^-+|-+$/g, "");
+  return (stem || "guide") + "-" + id;
 }
