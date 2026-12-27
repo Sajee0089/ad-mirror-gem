@@ -1,3 +1,4 @@
+import { searchTitle } from "./searchContent.js";
 // Shared by the submission forms, React and the public HTML renderer.
 export function parsePrice(input) {
   const text = input.trim();
@@ -33,7 +34,7 @@ export function listingMetadata(ad, url) {
     areaServed: { "@type": "Country", name: "Sri Lanka" },
   };
   return {
-    title: [Array.from(title).slice(0, 65).join(""), ad.location, "Ads SL"].filter(Boolean).join(" | "),
+    title: searchTitle(title, ad.location),
     description: [ad.category, ad.location, price, description].filter(Boolean).join(" · ").slice(0, 165),
     image, page,
   };

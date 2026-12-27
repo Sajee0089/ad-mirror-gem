@@ -1,0 +1,16 @@
+# Ads SL
+
+> Ads SL is a classified advertising directory for Sri Lanka. Listings are submitted by advertisers and availability can change.
+
+## Browse Ads SL
+
+- [Classified ads](https://www.ads-sl.com/): Browse current listings by category and district.
+- [Guides](https://www.ads-sl.com/blogs): Read tips on finding, comparing and publishing ads.
+- [Sitemap](https://www.ads-sl.com/sitemap.xml): Find public listing, district and category URLs.
+
+## Site information
+
+- [About Ads SL](https://www.ads-sl.com/about): Learn how the directory works.
+- [Contact support](https://www.ads-sl.com/contact): Get help with a listing.
+- [Terms of service](https://www.ads-sl.com/terms): Review site rules.
+- [Privacy policy](https://www.ads-sl.com/privacy): Review data practices.

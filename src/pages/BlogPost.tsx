@@ -1,3 +1,5 @@
+import RelatedLinks from "@/components/RelatedLinks";
+import { articleBlocks, excerpt, searchTitle } from "@/lib/searchContent";
 import { useEffect, useState } from "react";
 import { useParams, Link } from "react-router-dom";
 import { Helmet } from "react-helmet-async";
@@ -25,17 +27,21 @@ const BlogPost = () => {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    let cancelled = false;
     const fetchPost = async () => {
+      setLoading(true);
       if (!slug) return;
       const { data } = await supabase
         .from("blog_posts")
         .select("*")
         .eq("slug", slug)
         .maybeSingle();
+      if (cancelled) return;
       setPost(data);
       setLoading(false);
     };
     fetchPost();
+    return () => { cancelled = true; };
   }, [slug]);
 
   if (loading) {
@@ -63,8 +69,8 @@ const BlogPost = () => {
     );
   }
 
-  const metaTitle = `${post.title} | Ads SL Blog`;
-  const metaDescription = post.excerpt || post.content.substring(0, 155) + "...";
+  const metaTitle = searchTitle(post.title);
+  const metaDescription = excerpt(post.excerpt || post.content, 160);
   const canonicalUrl = `${SITE_URL}/blog/${post.slug}`;
   const publishDate = new Date(post.created_at).toISOString();
   const modifiedDate = new Date(post.updated_at).toISOString();
@@ -149,9 +155,19 @@ const BlogPost = () => {
           </div>
         )}
 
-        <div className="prose prose-sm max-w-none text-foreground leading-relaxed whitespace-pre-wrap">
-          {post.content}
+        <div className="space-y-4 break-words text-foreground leading-relaxed">
+          {articleBlocks(post.content).map(({ heading, parts }, i) => {
+            const Tag = heading ? "h2" : "p";
+            return (
+              <Tag key={i} className={heading ? "pt-3 text-lg font-semibold" : undefined}>
+                {parts.map((part, j) => j % 2
+                  ? <a key={j} href={part} className="text-primary underline">{part}</a>
+                  : part)}
+              </Tag>
+            );
+          })}
         </div>
+        <RelatedLinks kind="blog" slug={post.slug} />
       </article>
     </div>
   );

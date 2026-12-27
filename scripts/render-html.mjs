@@ -7,7 +7,7 @@ export function escape(value) {
 
 // Helmet takes ownership of the marked elements once React loads, including
 // when navigating between a listing and a category without a full page load.
-export function renderHtml(template, { path, title, description, image, h1, intro, price, links = [], schema, empty }) {
+export function renderHtml(template, { path, title, description, image, h1, intro, price, links = [], schema, empty, article, related = [], relatedHeading }) {
   const url = SITE_URL + path;
   const photo = /^https:\/\//i.test(image ?? "") ? image : SITE_URL + "/logo.png";
   const meta = (name, content) =>
@@ -24,13 +24,22 @@ export function renderHtml(template, { path, title, description, image, h1, intr
     const json = JSON.stringify(schema).replaceAll("<", "\\u003c");
     tags.push(`<script data-rh="true" type="application/ld+json">${json}</script>`);
   }
-  const list = links.map(([href, label]) =>
-    `<li><a href="${escape(href)}">${escape(label)}</a></li>`).join("");
+  const list = entries => entries.map(([href, label, detail]) =>
+    `<li><a href="${escape(href)}">${escape(label)}</a>${detail ? `<p>${escape(detail)}</p>` : ""}</li>`).join("");
+  const content = article ? article.map(({ heading, parts }) => {
+    const tag = heading ? "h2" : "p";
+    const text = parts.map((part, i) => i % 2
+      ? `<a href="${escape(part)}">${escape(part)}</a>` : escape(part)).join("");
+    return `<${tag}>${text}</${tag}>`;
+  }).join("\n") : intro ? `<p style="white-space:pre-line">${escape(intro)}</p>` : "";
+  const footer = '<footer><a href="/about">About Ads SL</a> · <a href="/contact">Contact support</a> · <a href="/privacy">Privacy policy</a> · <a href="/terms">Terms of service</a></footer>';
   const body = `<main style="max-width:56rem;margin:auto;padding:1rem;overflow-wrap:anywhere">
     <h1>${escape(h1)}</h1>
     ${price ? `<p><strong>Price ${escape(price)}</strong></p>` : ""}
-    <p style="white-space:pre-line">${escape(intro)}</p>
-    ${list ? `<ul>${list}</ul>` : ""}
+    ${content}
+    ${links.length ? `<ul>${list(links)}</ul>` : ""}
+    ${related.length ? `<section><h2>${escape(relatedHeading)}</h2><ul>${list(related)}</ul></section>` : ""}
+    ${schema?.["@type"] === "ItemPage" || empty !== undefined ? footer : ""}
     ${path !== "/" ? '<a href="/">Browse all ads</a>' : ""}
   </main>`;
   return template

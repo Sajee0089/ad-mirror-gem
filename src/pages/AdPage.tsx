@@ -1,3 +1,4 @@
+import RelatedLinks from "@/components/RelatedLinks";
 import { formatPrice, listingMetadata } from "@/lib/listing";
 import { districts } from "@/data/districts";
 import { useParams, Link } from "react-router-dom";
@@ -56,8 +57,12 @@ const AdPage = () => {
   const [viewCount, setViewCount] = useState(0);
 
   useEffect(() => {
+    let cancelled = false;
     const fetchAd = async () => {
       setLoading(true);
+      setAd(null);
+      setSelectedImageIndex(0);
+      setIsFavorited(false);
       const { data } = await (supabase as any)
         .from("ads")
         .select("id, title, description, price_lkr, image_url, additional_image_urls, badge, cashback, category, created_at, approved_at, view_count, favorite_count, contact_phone, location, verified_member, slug")
@@ -65,6 +70,7 @@ const AdPage = () => {
         .eq("status", "approved")
         .maybeSingle();
 
+      if (cancelled) return;
       if (data) {
         setAd(data as DbAd);
         setViewCount(data.view_count || 0);
@@ -79,12 +85,13 @@ const AdPage = () => {
             .eq("ad_id", data.id)
             .eq("user_id", session.user.id)
             .maybeSingle();
-          setIsFavorited(!!fav);
+          if (!cancelled) setIsFavorited(!!fav);
         }
       }
-      setLoading(false);
+      if (!cancelled) setLoading(false);
     };
     if (slug) fetchAd();
+    return () => { cancelled = true; };
   }, [slug]);
 
   const toggleFavorite = async () => {
@@ -299,7 +306,7 @@ const AdPage = () => {
           </div>
         </div>
 
-        {/* FAQ Section - Improves text-to-HTML ratio */}
+        {ad.location === "Online" && ad.slug && <RelatedLinks kind="ad" slug={ad.slug} />}
         <section className="border-t border-border pt-6 mb-8">
           <h2 className="font-semibold text-lg text-foreground mb-4">Frequently Asked Questions</h2>
           <div className="space-y-3">

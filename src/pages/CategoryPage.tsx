@@ -1,3 +1,4 @@
+import { directoryMeta } from "@/lib/searchContent";
 import { useParams, Link } from "react-router-dom";
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
@@ -52,42 +53,6 @@ const categoryFaqs: Record<string, { q: string; a: string }[]> = {
   "Shemale Personal": [
     { q: "How to find shemale personal ads in Sri Lanka?", a: "Browse the Shemale Personal category on Ads SL. Filter by district to find listings near you." },
   ],
-};
-
-// Unique SEO titles and descriptions per category
-const categorySeo: Record<string, { title: string; description: string }> = {
-  "Spa": {
-    title: "Spa Ada Sri Lanka | Srilankan Spa & SL Spa Ads – ads-sl.com",
-    description: "Find verified spa ada, srilankan spa & sl spa ada services across Sri Lanka. Browse spa ads from Colombo, Kandy, Galle and all 25 districts on Ads SL.",
-  },
-  "Girls Personal": {
-    title: "Girls Personal Ads Sri Lanka | Srilankan Personal Ads – ads-sl.com",
-    description: "Browse girls personal ads, srilankan ads and ada sl listings from all 25 Sri Lankan districts.",
-  },
-  "Boys Personal": {
-    title: "Boys Personal Ads Sri Lanka | Srilankan Personal Ads – ads-sl.com",
-    description: "Browse boys personal ads, srilankan ads and ada sl listings from all 25 Sri Lankan districts.",
-  },
-  "Live Cam": {
-    title: "Live Cam Ads Sri Lanka | ads-sl.com",
-    description: "Browse live cam ads in Sri Lanka.",
-  },
-  "Shemale Personal": {
-    title: "Shemale Personal Ads Sri Lanka | ads-sl.com",
-    description: "Browse shemale personal ads in Sri Lanka from all districts.",
-  },
-  "Marriage Proposals": {
-    title: "Marriage Proposals Sri Lanka | ads-sl.com",
-    description: "Find genuine marriage proposals in Sri Lanka. Browse listings from all districts.",
-  },
-  "Rooms": {
-    title: "Rooms for Rent Sri Lanka | ads-sl.com",
-    description: "Find rooms for rent across Sri Lanka. Browse listings from Colombo, Kandy, Galle and all districts.",
-  },
-  "Toys & Accessories": {
-    title: "Adult Toys & Accessories Sri Lanka | ads-sl.com",
-    description: "Buy adult toys and accessories in Sri Lanka. Discreet delivery available.",
-  },
 };
 
 // SEO content sections per category
@@ -215,14 +180,7 @@ const CategoryPage = () => {
     slug: ad.slug || undefined,
   }));
 
-  // Use unique SEO titles/descriptions
-  const seo = categorySeo[category];
-  const pageTitle = district
-    ? `${category} Ads in ${district}, Sri Lanka | ads-sl.com`
-    : (seo?.title || `${category} Ads Sri Lanka | ads-sl.com`);
-  const pageDesc = district
-    ? `Browse ${category.toLowerCase()} ads in ${district}, Sri Lanka. Find verified ${category.toLowerCase()} services in ${district}. Post free ads on ads-sl.com.`
-    : (seo?.description || `Browse ${category.toLowerCase()} classified ads across Sri Lanka. Find the best ${category.toLowerCase()} services on ads-sl.com.`);
+  const { title: pageTitle, description: pageDesc } = directoryMeta(category, district);
   const canonicalUrl = district
     ? `${SITE_URL}/${districtToSlug(district)}/${catSlug}`
     : `${SITE_URL}/${catSlug}`;
