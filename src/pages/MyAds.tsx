@@ -1,3 +1,6 @@
+import { locationLabel } from "@/lib/listing";
+import AdLocationFields from "@/components/AdLocationFields";
+import { adLocation, emptyArea } from "@/lib/cities";
 import PriceField from "@/components/PriceField";
 import { parsePrice, formatPrice } from "@/lib/listing";
 import { useState, useEffect } from "react";
@@ -26,6 +29,8 @@ type Ad = {
   description: string;
   price_lkr: number | null;
   category: string;
+  location: string | null;
+  city: string | null;
   image_url: string | null;
   status: string;
   rejection_reason: string | null;
@@ -39,6 +44,7 @@ const statusConfig: Record<string, { label: string; icon: any; variant: "default
 };
 
 const MyAds = () => {
+  const [area, setArea] = useState(emptyArea);
   const [ads, setAds] = useState<Ad[]>([]);
   const [loading, setLoading] = useState(true);
   const [editAd, setEditAd] = useState<Ad | null>(null);
@@ -62,7 +68,7 @@ const MyAds = () => {
     setLoading(true);
     const { data, error } = await supabase
       .from("ads")
-      .select("id, title, description, price_lkr, category, image_url, status, rejection_reason, created_at")
+      .select("id, title, description, price_lkr, category, location, city, image_url, status, rejection_reason, created_at")
       .eq("user_id", uid)
       .order("created_at", { ascending: false });
     if (error) toast.error(error.message);
@@ -85,6 +91,7 @@ const MyAds = () => {
     setEditTitle(ad.title);
     setEditDescription(ad.description);
     setEditCategory(ad.category);
+    setArea({ district: ad.location && ad.location !== "Online" ? ad.location : "All", city: ad.city || "" });
   };
 
   const handleSaveEdit = async () => {
@@ -94,17 +101,19 @@ const MyAds = () => {
       document.querySelector<HTMLInputElement>("#price-lkr")?.reportValidity();
       return;
     }
+    const place = adLocation(editCategory, area);
     setSaving(true);
     const { error } = await supabase.from("ads").update({
       title: editTitle.trim(),
       price_lkr: priceLkr,
       description: editDescription.trim(),
       category: editCategory,
+      ...place,
       status: "pending", // re-submit for approval after edit
     }).eq("id", editAd.id);
     if (error) toast.error(error.message);
     else {
-      setAds((prev) => prev.map((a) => a.id === editAd.id ? { ...a, price_lkr: priceLkr, title: editTitle.trim(), description: editDescription.trim(), category: editCategory, status: "pending", rejection_reason: null } : a));
+      setAds((prev) => prev.map((a) => a.id === editAd.id ? { ...a, ...place, price_lkr: priceLkr, title: editTitle.trim(), description: editDescription.trim(), category: editCategory, status: "pending", rejection_reason: null } : a));
       toast.success("Ad updated and resubmitted for approval");
       setEditAd(null);
     }
@@ -152,7 +161,7 @@ const MyAds = () => {
                       <div className="flex items-start justify-between gap-2">
                         <div>
                           <h3 className="font-semibold text-foreground truncate">{ad.title}</h3>
-                          <p className="text-sm text-muted-foreground mt-1">{ad.category}</p>
+                          <p className="text-sm text-muted-foreground mt-1">{ad.category}{ad.city && " · " + locationLabel(ad)}</p>
                         </div>
                         <StatusBadge status={ad.status} />
                       </div>
@@ -205,7 +214,7 @@ const MyAds = () => {
               </div>
               <div className="space-y-2">
                 <Label>Category</Label>
-                <Select value={editCategory} onValueChange={setEditCategory}>
+                <Select value={editCategory} onValueChange={next => { setEditCategory(next); if (next === "Live Cam") setArea(emptyArea); }}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
                     {categories.map((cat) => (
@@ -214,6 +223,7 @@ const MyAds = () => {
                   </SelectContent>
                 </Select>
               </div>
+              {editCategory !== "Live Cam" && <AdLocationFields area={area} onChange={setArea} />}
               <PriceField value={price} onChange={setPrice} />
               <div className="space-y-2">
                 <Label>Description</Label>

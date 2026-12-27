@@ -1,3 +1,4 @@
+import { matchesSearch } from "@/lib/cities";
 import Navbar from "@/components/Navbar";
 import HeroBanner from "@/components/HeroBanner";
 import Sidebar from "@/components/Sidebar";
@@ -40,6 +41,7 @@ type DbAd = {
   favorite_count: number;
   contact_phone: string | null;
   location: string | null;
+  city: string | null;
   verified_member: boolean;
   slug: string | null;
 };
@@ -48,7 +50,7 @@ const Index = () => {
   const cachedAds = (() => {
     if (typeof window === "undefined") return null;
     try {
-      const raw = sessionStorage.getItem("indexAdsCache");
+      const raw = sessionStorage.getItem("indexAdsCacheCityV1");
       if (!raw) return null;
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed) && parsed.length > 0) return parsed as DbAd[];
@@ -61,6 +63,7 @@ const Index = () => {
   const [selectedAd, setSelectedAd] = useState<AdType | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
+  const [selectedCity, setSelectedCity] = useState("");
   const [selectedDistrict, setSelectedDistrict] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [isAdmin, setIsAdmin] = useState(false);
@@ -70,6 +73,14 @@ const Index = () => {
     return saved ? Math.max(1, parseInt(saved, 10) || 1) : 1;
   });
 
+  const choosingDistrict = useRef(false);
+  const selectDistrict = (district: string | null) => {
+    choosingDistrict.current = !!district;
+    setSelectedDistrict(district);
+    setSelectedCity("");
+    setCurrentPage(1);
+  };
+
   const isInitialPageRender = useRef(true);
   const ADS_PER_PAGE = 15;
 
@@ -77,7 +88,7 @@ const Index = () => {
     const fetchAds = async () => {
       const { data: firstPage } = await supabase
         .from("ads")
-        .select("id, title, description, price_lkr, image_url, additional_image_urls, badge, cashback, category, created_at, approved_at, view_count, favorite_count, contact_phone, location, verified_member, slug")
+        .select("id, title, description, price_lkr, image_url, additional_image_urls, badge, cashback, category, created_at, approved_at, view_count, favorite_count, contact_phone, location, city, verified_member, slug")
         .eq("status", "approved")
         .order("approved_at", { ascending: false, nullsFirst: false })
         .limit(15);
@@ -89,7 +100,7 @@ const Index = () => {
 
       const { data: rest } = await supabase
         .from("ads")
-        .select("id, title, description, price_lkr, image_url, additional_image_urls, badge, cashback, category, created_at, approved_at, view_count, favorite_count, contact_phone, location, verified_member, slug")
+        .select("id, title, description, price_lkr, image_url, additional_image_urls, badge, cashback, category, created_at, approved_at, view_count, favorite_count, contact_phone, location, city, verified_member, slug")
         .eq("status", "approved")
         .order("approved_at", { ascending: false, nullsFirst: false })
         .range(15, 999);
@@ -99,11 +110,12 @@ const Index = () => {
           const base = cachedAds && firstPage ? [...(firstPage as any), ...(rest as any)] as DbAd[] : prev;
           const ids = new Set(base.map((a) => a.id));
           const merged = [...base, ...(rest as any).filter((a: DbAd) => !ids.has(a.id))];
-          try { sessionStorage.setItem("indexAdsCache", JSON.stringify(merged.slice(0, 300))); } catch {}
+          try { sessionStorage.setItem("indexAdsCacheCityV1", JSON.stringify(merged.slice(0, 300))); } catch {}
           return merged;
         });
       } else if (firstPage) {
-        try { sessionStorage.setItem("indexAdsCache", JSON.stringify(firstPage)); } catch {}
+        setDbAds(firstPage as DbAd[]);
+        try { sessionStorage.setItem("indexAdsCacheCityV1", JSON.stringify(firstPage)); } catch {}
         setLoading(false);
       }
     };
@@ -124,7 +136,7 @@ const Index = () => {
   const fetchAds = async () => {
     const { data } = await supabase
       .from("ads")
-      .select("id, title, description, price_lkr, image_url, additional_image_urls, badge, cashback, category, created_at, approved_at, view_count, favorite_count, contact_phone, location, verified_member, slug")
+      .select("id, title, description, price_lkr, image_url, additional_image_urls, badge, cashback, category, created_at, approved_at, view_count, favorite_count, contact_phone, location, city, verified_member, slug")
       .eq("status", "approved")
       .order("approved_at", { ascending: false, nullsFirst: false });
     if (data) setDbAds(data as any);
@@ -154,18 +166,14 @@ const Index = () => {
     contact_phone: ad.contact_phone || undefined,
     additionalImages: ad.additional_image_urls || [],
     location: ad.location || undefined,
+    city: ad.city || undefined,
     verified_member: ad.verified_member || false,
     slug: ad.slug || undefined
   }));
 
   const filteredAds = dbAdCards.filter((ad) => {
     if (selectedCategory && ad.category !== selectedCategory) return false;
-    if (selectedDistrict && (ad as any).location !== selectedDistrict) return false;
-    if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase();
-      if (!ad.title.toLowerCase().includes(q) && !ad.description.toLowerCase().includes(q)) return false;
-    }
-    return true;
+    return matchesSearch(ad, selectedDistrict, selectedCity, searchQuery);
   });
 
   const totalPages = Math.ceil(filteredAds.length / ADS_PER_PAGE);
@@ -175,7 +183,7 @@ const Index = () => {
   useEffect(() => {
     sessionStorage.setItem("indexCurrentPage", String(currentPage));
     if (isInitialPageRender.current) { isInitialPageRender.current = false; return; }
-    if (adGridRef.current) {
+    if (!choosingDistrict.current && adGridRef.current) {
       const offset = adGridRef.current.getBoundingClientRect().top + window.scrollY - 80;
       window.scrollTo({ top: offset, behavior: "smooth" });
     }
@@ -184,12 +192,16 @@ const Index = () => {
   const isInitialFilterRender = useRef(true);
   useEffect(() => {
     if (isInitialFilterRender.current) { isInitialFilterRender.current = false; return; }
+    if (choosingDistrict.current) {
+      choosingDistrict.current = false;
+      return;
+    }
     setCurrentPage(1);
     if (adGridRef.current) {
       const offset = adGridRef.current.getBoundingClientRect().top + window.scrollY - 80;
       window.scrollTo({ top: offset, behavior: "smooth" });
     }
-  }, [selectedCategory, selectedDistrict, searchQuery]);
+  }, [selectedCategory, selectedDistrict, selectedCity, searchQuery]);
 
   useEffect(() => {
     const handleSave = () => sessionStorage.setItem("indexScrollY", String(window.scrollY));
@@ -235,15 +247,15 @@ const Index = () => {
       <Navbar />
       <div className="max-w-7xl mx-auto px-2 sm:px-4 py-3 sm:py-4">
         <div className="flex flex-col md:flex-row gap-3 sm:gap-4">
-          <div className="hidden md:block"><Sidebar selectedCategory={selectedCategory} onCategorySelect={setSelectedCategory} selectedDistrict={selectedDistrict} onDistrictSelect={setSelectedDistrict} searchQuery={searchQuery} onSearchChange={setSearchQuery} /></div>
+          <div className="hidden md:block"><Sidebar selectedCategory={selectedCategory} onCategorySelect={setSelectedCategory} selectedDistrict={selectedDistrict} onDistrictSelect={selectDistrict} selectedCity={selectedCity} onCitySelect={setSelectedCity} searchQuery={searchQuery} onSearchChange={setSearchQuery} /></div>
           <main className="flex-1 min-w-0">
             <HeroBanner />
-            <div className="md:hidden mb-3"><Sidebar selectedCategory={selectedCategory} onCategorySelect={setSelectedCategory} selectedDistrict={selectedDistrict} onDistrictSelect={setSelectedDistrict} searchQuery={searchQuery} onSearchChange={setSearchQuery} /></div>
+            <div className="md:hidden mb-3"><Sidebar selectedCategory={selectedCategory} onCategorySelect={setSelectedCategory} selectedDistrict={selectedDistrict} onDistrictSelect={selectDistrict} selectedCity={selectedCity} onCitySelect={setSelectedCity} searchQuery={searchQuery} onSearchChange={setSearchQuery} /></div>
             {(selectedCategory || selectedDistrict) && (
               <div className="flex items-center gap-2 mb-4 flex-wrap">
                 {selectedCategory && <span className="text-sm">Category: <span className="text-primary">{selectedCategory}</span></span>}
-                {selectedDistrict && <span className="text-sm">District: <span className="text-primary">{selectedDistrict}</span></span>}
-                <button onClick={() => { setSelectedCategory(null); setSelectedDistrict(null); }} className="text-xs text-muted-foreground underline">Clear Filters</button>
+                {selectedDistrict && <span className="text-sm">District: <span className="text-primary">{selectedDistrict}{selectedCity && " / " + selectedCity}</span></span>}
+                <button onClick={() => { setSelectedCategory(null); selectDistrict(null); }} className="text-xs text-muted-foreground underline">Clear Filters</button>
               </div>
             )}
             <div ref={adGridRef} className="bg-card/50 rounded-lg shadow-sm" style={{ border: '1px solid #e2e8f0' }}>

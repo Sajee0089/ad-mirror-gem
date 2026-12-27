@@ -1,7 +1,7 @@
 import { articleBlocks, directoryMeta, excerpt, relatedLinks, searchTitle } from "../src/lib/searchContent.js";
 import { readFileSync } from "node:fs";
 import { SITE_URL, districts, districtToSlug, categorySlugMap } from "../src/lib/catalog.js";
-import { listingMetadata, formatPrice } from "../src/lib/listing.js";
+import { listingMetadata, formatPrice, locationLabel } from "../src/lib/listing.js";
 import { generateSitemap, validSlug, adParents } from "../scripts/generate-sitemap.mjs";
 import { renderHtml } from "../scripts/render-html.mjs";
 
@@ -55,11 +55,11 @@ async function pageFor(route) {
   const [kind, slug, extra] = route.split("/");
   if (extra !== undefined || !validSlug(kind) || (slug !== undefined && !validSlug(slug))) return null;
   if (kind === "ad" && slug) {
-    const [ad] = await rows("ads", "slug,title,description,location,category,image_url,additional_image_urls,price_lkr", { slug: "eq." + slug }, true);
+    const [ad] = await rows("ads", "slug,title,description,location,city,category,image_url,additional_image_urls,price_lkr", { slug: "eq." + slug }, true);
     if (!ad) return null;
     const metadata = listingMetadata(ad, SITE_URL + path);
     return {
-      path, ...metadata, h1: ad.title, intro: ad.description, schema: metadata.page,
+      path, ...metadata, h1: ad.title, byline: ad.city && locationLabel(ad), intro: ad.description, schema: metadata.page,
       price: formatPrice(ad.price_lkr), links: [...adParents(ad), ["/blogs", "Read the blog"]],
       related: ad.location === "Online" ? await suggestions(kind, slug) : [],
       relatedHeading: "More online ads",
@@ -89,10 +89,10 @@ async function pageFor(route) {
   const filters = {};
   if (category) filters.category = "eq." + category;
   if (district) filters.location = "eq." + district;
-  const items = (await rows("ads", "slug,title,description,location,category,price_lkr", filters))
+  const items = (await rows("ads", "slug,title,description,location,city,category,price_lkr", filters))
     .filter(ad => validSlug(ad.slug));
   const links = items.map(ad => {
-    const details = [!district && ad.location, !category && ad.category, formatPrice(ad.price_lkr),
+    const details = [district ? ad.city : locationLabel(ad), !category && ad.category, formatPrice(ad.price_lkr),
       excerpt(ad.description, 115)].filter(Boolean).join(" · ");
     return ["/ad/" + ad.slug, ad.title, details];
   });

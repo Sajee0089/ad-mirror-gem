@@ -44,6 +44,7 @@ type DbAd = {
   favorite_count: number;
   contact_phone: string | null;
   location: string | null;
+  city: string | null;
   verified_member: boolean;
   slug: string | null;
 };
@@ -65,7 +66,7 @@ const AdPage = () => {
       setIsFavorited(false);
       const { data } = await (supabase as any)
         .from("ads")
-        .select("id, title, description, price_lkr, image_url, additional_image_urls, badge, cashback, category, created_at, approved_at, view_count, favorite_count, contact_phone, location, verified_member, slug")
+        .select("id, title, description, price_lkr, image_url, additional_image_urls, badge, cashback, category, created_at, approved_at, view_count, favorite_count, contact_phone, location, city, verified_member, slug")
         .eq("slug", slug)
         .eq("status", "approved")
         .maybeSingle();
@@ -231,9 +232,11 @@ const AdPage = () => {
         {/* Meta info */}
         <div className="flex items-center gap-4 text-sm text-muted-foreground mb-4 flex-wrap">
           {district ? (
-            <Link to={getDistrictUrl(district)} className="flex items-center gap-1 hover:text-primary">
-              <MapPin className="w-4 h-4" /> {district}
-            </Link>
+            <span className="flex items-center gap-1">
+              <MapPin className="w-4 h-4" />
+              {ad.city && ad.city !== district && ad.city + ", "}
+              <Link to={getDistrictUrl(district)} className="hover:text-primary">{district}</Link>
+            </span>
           ) : ad.location && (
             <span className="flex items-center gap-1">
               <MapPin className="w-4 h-4" /> {ad.location}

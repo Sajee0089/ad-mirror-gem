@@ -21,6 +21,7 @@ type DbAd = {
   favorite_count: number;
   contact_phone: string | null;
   location: string | null;
+  city: string | null;
   verified_member: boolean;
   slug: string | null;
 };
@@ -35,7 +36,7 @@ const RecentAdsGrid = () => {
     const fetchRecentAds = async () => {
       const { data } = await supabase
         .from("ads")
-        .select("id, title, description, image_url, additional_image_urls, badge, cashback, category, created_at, approved_at, view_count, favorite_count, contact_phone, location, verified_member, slug")
+        .select("id, title, description, image_url, additional_image_urls, badge, cashback, category, created_at, approved_at, view_count, favorite_count, contact_phone, location, city, verified_member, slug")
         .eq("status", "approved")
         .order("approved_at", { ascending: false, nullsFirst: false })
         .limit(100);
@@ -56,6 +57,7 @@ const RecentAdsGrid = () => {
           contact_phone: ad.contact_phone || undefined,
           additionalImages: ad.additional_image_urls || [],
           location: ad.location || undefined,
+          city: ad.city || undefined,
           verified_member: ad.verified_member || false,
           slug: ad.slug || undefined,
         }));

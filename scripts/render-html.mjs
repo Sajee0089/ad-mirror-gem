@@ -7,7 +7,7 @@ export function escape(value) {
 
 // Helmet takes ownership of the marked elements once React loads, including
 // when navigating between a listing and a category without a full page load.
-export function renderHtml(template, { path, title, description, image, h1, intro, price, links = [], schema, empty, article, related = [], relatedHeading }) {
+export function renderHtml(template, { path, title, description, image, h1, byline, intro, price, links = [], schema, empty, article, related = [], relatedHeading }) {
   const url = SITE_URL + path;
   const photo = /^https:\/\//i.test(image ?? "") ? image : SITE_URL + "/logo.png";
   const meta = (name, content) =>
@@ -35,6 +35,7 @@ export function renderHtml(template, { path, title, description, image, h1, intr
   const footer = '<footer><a href="/about">About Ads SL</a> · <a href="/contact">Contact support</a> · <a href="/privacy">Privacy policy</a> · <a href="/terms">Terms of service</a></footer>';
   const body = `<main style="max-width:56rem;margin:auto;padding:1rem;overflow-wrap:anywhere">
     <h1>${escape(h1)}</h1>
+    ${byline ? `<p>${escape(byline)}</p>` : ""}
     ${price ? `<p><strong>Price ${escape(price)}</strong></p>` : ""}
     ${content}
     ${links.length ? `<ul>${list(links)}</ul>` : ""}

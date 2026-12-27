@@ -1,3 +1,4 @@
+import CitySelect from "@/components/CitySelect";
 import { directoryMeta } from "@/lib/searchContent";
 import { useParams, Link } from "react-router-dom";
 import { useEffect, useState } from "react";
@@ -36,26 +37,33 @@ const districtDescriptions: Record<string, string> = {
 const DistrictPage = () => {
   const { district: districtSlug } = useParams<{ district: string }>();
   const district = districtFromSlug(districtSlug || "", districts);
-  const [ads, setAds] = useState<any[]>([]);
+  const [allAds, setAds] = useState<any[]>([]);
+  const [city, setCity] = useState("");
+  const ads = city ? allAds.filter(ad => ad.city === city && ad.location === district) : allAds;
   const [loading, setLoading] = useState(true);
   const [currentPage, setCurrentPage] = useState(1);
   const ADS_PER_PAGE = 15;
 
   useEffect(() => {
+    let active = true;
+    setCity("");
+    setAds([]);
     const fetchAds = async () => {
       if (!district) { setLoading(false); return; }
       setLoading(true);
       const { data } = await (supabase
         .from("ads")
-        .select("id, title, description, image_url, additional_image_urls, badge, cashback, category, created_at, approved_at, view_count, favorite_count, contact_phone, location, verified_member, slug")
+        .select("id, title, description, image_url, additional_image_urls, badge, cashback, category, created_at, approved_at, view_count, favorite_count, contact_phone, location, city, verified_member, slug")
         .eq("status", "approved")
         .eq("location", district)
         .order("approved_at", { ascending: false }) as any);
+      if (!active) return;
       if (data) setAds(data);
       setLoading(false);
     };
     fetchAds();
     setCurrentPage(1);
+    return () => { active = false; };
   }, [district]);
 
   if (!district) {
@@ -88,6 +96,7 @@ const DistrictPage = () => {
     contact_phone: ad.contact_phone || undefined,
     additionalImages: ad.additional_image_urls || [],
     location: ad.location || undefined,
+    city: ad.city || undefined,
     verified_member: ad.verified_member,
     slug: ad.slug || undefined,
   }));
@@ -178,7 +187,7 @@ const DistrictPage = () => {
           {districtDesc}
         </p>
         <p className="text-sm text-muted-foreground mb-6">
-          {ads.length} classified ads available in {district}.
+          {ads.length} classified ads available in {city || district}.
         </p>
 
         {/* Category links */}
@@ -190,10 +199,15 @@ const DistrictPage = () => {
           ))}
         </div>
 
+        {district && (
+          <div className="mb-4 max-w-sm">
+            <CitySelect district={district} value={city} onChange={next => { setCity(next); setCurrentPage(1); }} />
+          </div>
+        )}
         {loading ? (
           <p className="text-center text-muted-foreground py-12">Loading...</p>
         ) : ads.length === 0 ? (
-          <p className="text-center text-muted-foreground py-12">No ads found in {district}.</p>
+          <p className="text-center text-muted-foreground py-12">No ads found in {city || district}.</p>
         ) : (
           <>
             {totalPages > 1 && (

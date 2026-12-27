@@ -90,6 +90,7 @@ export type Database = {
           id: string
           image_url: string | null
           location: string | null
+          city: string | null
           rejection_reason: string | null
           scheduled_at: string | null
           slug: string | null
@@ -114,6 +115,7 @@ export type Database = {
           id?: string
           image_url?: string | null
           location?: string | null
+          city?: string | null
           rejection_reason?: string | null
           scheduled_at?: string | null
           slug?: string | null
@@ -138,6 +140,7 @@ export type Database = {
           id?: string
           image_url?: string | null
           location?: string | null
+          city?: string | null
           rejection_reason?: string | null
           scheduled_at?: string | null
           slug?: string | null

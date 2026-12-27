@@ -1,3 +1,4 @@
+import { locationLabel } from "@/lib/listing";
 import AdLikeButton from "@/components/AdLikeButton";
 import { Eye, MapPin, Trash2 } from "lucide-react";
 import { formatCount } from "@/lib/utils";
@@ -20,6 +21,7 @@ export type AdType = {
   dbId?: string;
   additionalImages?: string[];
   location?: string;
+  city?: string;
   verified_member?: boolean;
   slug?: string;
 };
@@ -95,7 +97,7 @@ const AdCard = ({ ad, onClick, isAdmin, onDelete }: { ad: AdType; onClick?: () =
               {ad.location && (
                 <span className="flex items-center gap-0.5">
                   <MapPin className="w-3 h-3" />
-                  {ad.location}
+                  {locationLabel(ad)}
                 </span>
               )}
               {ad.dbId && <AdLikeButton adId={ad.dbId} count={Number(ad.likes) || 0} compact />}

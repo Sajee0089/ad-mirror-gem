@@ -35,7 +35,7 @@ const SavedAds = () => {
 
       const { data, error } = await supabase
         .from("ad_favorites")
-        .select("ad_id, ads(id, title, description, price_lkr, image_url, additional_image_urls, badge, cashback, category, created_at, view_count, favorite_count, contact_phone, location)")
+        .select("ad_id, ads(id, title, description, price_lkr, image_url, additional_image_urls, badge, cashback, category, created_at, view_count, favorite_count, contact_phone, location, city)")
         .eq("user_id", session.user.id)
         .order("created_at", { ascending: false });
 
@@ -65,6 +65,7 @@ const SavedAds = () => {
             contact_phone: ad.contact_phone || undefined,
             additionalImages: ad.additional_image_urls || [],
             location: ad.location || undefined,
+            city: ad.city || undefined,
           };
         });
 

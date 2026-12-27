@@ -1,3 +1,4 @@
+import CitySelect from "@/components/CitySelect";
 import { directoryMeta } from "@/lib/searchContent";
 import { useParams, Link } from "react-router-dom";
 import { useEffect, useState } from "react";
@@ -124,26 +125,33 @@ const CategoryPage = () => {
   const { category: catSlug, district: districtSlug } = useParams<{ category: string; district?: string }>();
   const category = categoryFromSlug[catSlug || ""] || null;
   const district = districtSlug ? districtFromSlug(districtSlug, districts) : null;
-  const [ads, setAds] = useState<any[]>([]);
+  const [allAds, setAds] = useState<any[]>([]);
+  const [city, setCity] = useState("");
+  const ads = city ? allAds.filter(ad => ad.city === city && ad.location === district) : allAds;
   const [loading, setLoading] = useState(true);
   const [currentPage, setCurrentPage] = useState(1);
   const ADS_PER_PAGE = 15;
 
   useEffect(() => {
+    let active = true;
+    setCity("");
+    setAds([]);
     const fetchAds = async () => {
       if (!category) { setLoading(false); return; }
       setLoading(true);
       let query = supabase
         .from("ads")
-        .select("id, title, description, image_url, additional_image_urls, badge, cashback, category, created_at, approved_at, view_count, favorite_count, contact_phone, location, verified_member, slug");
+        .select("id, title, description, image_url, additional_image_urls, badge, cashback, category, created_at, approved_at, view_count, favorite_count, contact_phone, location, city, verified_member, slug");
       query = query.eq("status", "approved").eq("category", category).order("approved_at", { ascending: false });
       if (district) query = query.eq("location", district);
       const { data } = await query;
+      if (!active) return;
       if (data) setAds(data);
       setLoading(false);
     };
     fetchAds();
     setCurrentPage(1);
+    return () => { active = false; };
   }, [category, district]);
 
   if (!category) {
@@ -176,6 +184,7 @@ const CategoryPage = () => {
     contact_phone: ad.contact_phone || undefined,
     additionalImages: ad.additional_image_urls || [],
     location: ad.location || undefined,
+    city: ad.city || undefined,
     verified_member: ad.verified_member,
     slug: ad.slug || undefined,
   }));
@@ -259,7 +268,7 @@ const CategoryPage = () => {
           </h1>
         </div>
         <p className="text-muted-foreground mb-6">
-          {ads.length} {category.toLowerCase()} ads available{district ? ` in ${district}` : " across Sri Lanka"}.
+          {ads.length} {category.toLowerCase()} ads available{district ? ` in ${city || district}` : " across Sri Lanka"}.
           {!district && ` Browse free ${category.toLowerCase()} classified ads and post your own ad for free.`}
         </p>
 
@@ -290,10 +299,15 @@ const CategoryPage = () => {
           </div>
         )}
 
+        {district && (
+          <div className="mb-4 max-w-sm">
+            <CitySelect district={district} value={city} onChange={next => { setCity(next); setCurrentPage(1); }} />
+          </div>
+        )}
         {loading ? (
           <p className="text-center text-muted-foreground py-12">Loading...</p>
         ) : ads.length === 0 ? (
-          <p className="text-center text-muted-foreground py-12">No {category.toLowerCase()} ads found{district ? ` in ${district}` : ""}.</p>
+          <p className="text-center text-muted-foreground py-12">No {category.toLowerCase()} ads found{district ? ` in ${city || district}` : ""}.</p>
         ) : (
           <>
             {totalPages > 1 && (

@@ -1,3 +1,5 @@
+import AdLocationFields from "@/components/AdLocationFields";
+import { adLocation, emptyArea } from "@/lib/cities";
 import { internationalDigits } from "@/lib/contactPhone";
 import PriceField from "@/components/PriceField";
 import { parsePrice } from "@/lib/listing";
@@ -13,7 +15,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { toast } from "sonner";
 import { ArrowLeft, Send } from "lucide-react";
 import MultiImageUpload from "@/components/MultiImageUpload";
-import { districts } from "@/data/districts";
 
 const categories = [
   "Spa",
@@ -27,12 +28,12 @@ const categories = [
 ];
 
 const PostAd = () => {
+  const [area, setArea] = useState(emptyArea);
   const [price, setPrice] = useState("");
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [category, setCategory] = useState("");
   const [contactPhone, setContactPhone] = useState("");
-  const [location, setLocation] = useState("");
   const [images, setImages] = useState<{ file: File; preview: string }[]>([]);
   const [mainImageIndex, setMainImageIndex] = useState(0);
   const [loading, setLoading] = useState(false);
@@ -74,7 +75,7 @@ const PostAd = () => {
       return;
     }
     const isLiveCam = category === "Live Cam";
-    if (!title.trim() || !description.trim() || !category || !contactPhone.trim() || (!isLiveCam && !location)) {
+    if (!title.trim() || !description.trim() || !category || !contactPhone.trim() || (!isLiveCam && !area.district)) {
       toast.error(isLiveCam ? "Please fill in all required fields" : "Please fill in all fields including location");
       return;
     }
@@ -109,7 +110,7 @@ const PostAd = () => {
         image_url: mainImageUrl,
         additional_image_urls: additionalUrls,
         contact_phone: contactPhone.trim() || null,
-        location: isLiveCam ? "Online" : (location === "All" ? "Online" : location),
+        ...adLocation(category, area),
         status: "pending",
       });
       if (error) throw error;
@@ -168,7 +169,7 @@ const PostAd = () => {
               </div>
               <div className="space-y-2">
                 <Label htmlFor="category">Category *</Label>
-                <Select value={category} onValueChange={setCategory}>
+                <Select value={category} onValueChange={next => { setCategory(next); if (next === "Live Cam") setArea(emptyArea); }}>
                   <SelectTrigger>
                     <SelectValue placeholder="Select a category" />
                   </SelectTrigger>
@@ -204,22 +205,7 @@ const PostAd = () => {
                   required
                 />
               </div>
-              {category !== "Live Cam" && (
-                <div className="space-y-2">
-                  <Label htmlFor="location">Location / District *</Label>
-                  <Select value={location} onValueChange={setLocation}>
-                    <SelectTrigger>
-                      <SelectValue placeholder="Select your district" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="All">All Districts</SelectItem>
-                      {districts.map((d) => (
-                        <SelectItem key={d} value={d}>{d}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-              )}
+              {category !== "Live Cam" && <AdLocationFields area={area} onChange={setArea} required />}
               {category === "Live Cam" && (
                 <p className="text-xs text-muted-foreground -mt-2">
                   📹 Live Cam ads are online services — no district required.

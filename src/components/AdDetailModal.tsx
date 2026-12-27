@@ -1,4 +1,4 @@
-import { formatPrice } from "@/lib/listing";
+import { formatPrice, locationLabel } from "@/lib/listing";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Drawer, DrawerContent, DrawerHeader, DrawerTitle, DrawerDescription } from "@/components/ui/drawer";
 import { Eye, Heart } from "lucide-react";
@@ -125,7 +125,7 @@ const AdDetailContent = ({ ad, onClose }: { ad: AdType; onClose: () => void }) =
         )}
         {ad.category && (
           <span className="text-xs font-medium px-3 py-1 rounded bg-secondary text-secondary-foreground">
-            {ad.category}
+            {ad.category}{ad.city && " · " + locationLabel(ad)}
           </span>
         )}
       </div>

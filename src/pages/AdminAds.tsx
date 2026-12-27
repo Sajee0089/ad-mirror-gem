@@ -1,3 +1,6 @@
+import { locationLabel } from "@/lib/listing";
+import AdLocationFields from "@/components/AdLocationFields";
+import { adLocation, emptyArea } from "@/lib/cities";
 import { internationalDigits } from "@/lib/contactPhone";
 import PriceField from "@/components/PriceField";
 import { parsePrice, formatPrice } from "@/lib/listing";
@@ -22,6 +25,8 @@ type Ad = {
   description: string;
   price_lkr: number | null;
   category: string;
+  location: string | null;
+  city: string | null;
   image_url: string | null;
   status: string;
   badge: string | null;
@@ -47,6 +52,7 @@ const categories = [
 ];
 
 const AdminAds = () => {
+  const [area, setArea] = useState(emptyArea);
   const [ads, setAds] = useState<Ad[]>([]);
   const [members, setMembers] = useState<Member[]>([]);
   const [blockedIds, setBlockedIds] = useState<Set<string>>(new Set());
@@ -100,7 +106,7 @@ const AdminAds = () => {
   const fetchAds = async () => {
     const { data } = await supabase
       .from("ads")
-      .select("id, title, description, price_lkr, category, image_url, status, badge, created_at, user_id, scheduled_at")
+      .select("id, title, description, price_lkr, category, location, city, image_url, status, badge, created_at, user_id, scheduled_at")
       .order("created_at", { ascending: false });
     if (data) setAds(data as any);
   };
@@ -290,6 +296,7 @@ const AdminAds = () => {
         price_lkr: priceLkr,
         description: postDesc.trim(),
         category: postCategory,
+        ...adLocation(postCategory, area),
         contact_phone: postContactPhone.trim() || null,
         image_url: mainImageUrl,
         additional_image_urls: additionalUrls,
@@ -298,6 +305,7 @@ const AdminAds = () => {
       if (error) throw error;
       toast.success("Ad posted and approved!");
       setPrice(""); setPostTitle(""); setPostDesc(""); setPostCategory(""); setPostContactPhone("");
+      setArea(emptyArea);
       setPostImages([]); setPostMainIndex(0);
       fetchAds();
     } catch (err: any) {
@@ -355,7 +363,7 @@ const AdminAds = () => {
                         )}
                         <div className="flex-1 min-w-0">
                           <h3 className="font-semibold text-foreground">{ad.title}</h3>
-                          <p className="text-sm text-muted-foreground">{ad.category} · {new Date(ad.created_at).toLocaleDateString()}</p>
+                          <p className="text-sm text-muted-foreground">{ad.category}{ad.city && " · " + locationLabel(ad)} · {new Date(ad.created_at).toLocaleDateString()}</p>
                           {ad.status === "scheduled" && (ad as any).scheduled_at && (
                             <p className="text-xs text-primary mt-1 font-medium">
                               ⏰ Publishes at {new Date((ad as any).scheduled_at).toLocaleString()}
@@ -454,13 +462,14 @@ const AdminAds = () => {
                   </div>
                   <div className="space-y-2">
                     <Label htmlFor="admin-category">Category *</Label>
-                    <Select value={postCategory} onValueChange={setPostCategory}>
+                    <Select value={postCategory} onValueChange={next => { setPostCategory(next); if (next === "Live Cam") setArea(emptyArea); }}>
                       <SelectTrigger><SelectValue placeholder="Select category" /></SelectTrigger>
                       <SelectContent>
                         {categories.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}
                       </SelectContent>
                     </Select>
                   </div>
+                  {postCategory !== "Live Cam" && <AdLocationFields area={area} onChange={setArea} />}
                   <PriceField value={price} onChange={setPrice} />
                   <div className="space-y-2">
                     <Label htmlFor="admin-desc">Description *</Label>

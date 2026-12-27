@@ -1,3 +1,4 @@
+import CitySelect from "@/components/CitySelect";
 import { Search, MapPin, ChevronDown } from "lucide-react";
 import { useRef } from "react";
 import { Input } from "@/components/ui/input";
@@ -22,14 +23,27 @@ const categories = [
 interface SidebarProps {
   selectedCategory: string | null;
   onCategorySelect: (category: string | null) => void;
+  selectedCity: string;
+  onCitySelect: (city: string) => void;
   selectedDistrict?: string | null;
   onDistrictSelect?: (district: string | null) => void;
   searchQuery?: string;
   onSearchChange?: (query: string) => void;
 }
 
-const Sidebar = ({ selectedCategory, onCategorySelect, selectedDistrict, onDistrictSelect, searchQuery = "", onSearchChange }: SidebarProps) => {
+const Sidebar = ({ selectedCategory, onCategorySelect, selectedDistrict, onDistrictSelect, selectedCity, onCitySelect, searchQuery = "", onSearchChange }: SidebarProps) => {
   const navigate = useNavigate();
+  const cityPanel = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // A district near the bottom of the expanded list can leave the city field above the viewport.
+    const panel = cityPanel.current;
+    if (!panel?.offsetHeight) return;
+    const bounds = panel.getBoundingClientRect();
+    if (bounds.top < 80 || bounds.bottom > window.innerHeight) {
+      panel.scrollIntoView({ block: "center" });
+    }
+  }, [selectedDistrict]);
+
   const searchInputRef = useRef<HTMLInputElement>(null);
   const [user, setUser] = useState<any>(null);
 
@@ -101,6 +115,12 @@ const Sidebar = ({ selectedCategory, onCategorySelect, selectedDistrict, onDistr
           </Collapsible>
         )}
       </div>
+
+      {selectedDistrict && (
+        <div ref={cityPanel} className="bg-card rounded-lg shadow-sm border border-border p-4">
+          <CitySelect district={selectedDistrict} value={selectedCity} onChange={onCitySelect} />
+        </div>
+      )}
 
       {/* Categories */}
       <div className="bg-card rounded-lg shadow-sm border border-border overflow-hidden">

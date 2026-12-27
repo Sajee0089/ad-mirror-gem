@@ -15,6 +15,10 @@ export function formatPrice(price) {
   });
 }
 
+export function locationLabel({ city, location }) {
+  return city && city !== location ? [city, location].filter(Boolean).join(", ") : location;
+}
+
 export function listingMetadata(ad, url) {
   const clean = s => s.replace(/\s+/g, " ").trim();
   const title = clean(ad.title);
@@ -35,7 +39,7 @@ export function listingMetadata(ad, url) {
   };
   return {
     title: searchTitle(title, ad.location),
-    description: [ad.category, ad.location, price, description].filter(Boolean).join(" · ").slice(0, 165),
+    description: [ad.category, locationLabel(ad), price, description].filter(Boolean).join(" · ").slice(0, 165),
     image, page,
   };
 }
