@@ -274,6 +274,10 @@ export type Database = {
         Args: { _ad_id: string; _receipt: string }
         Returns: number | null
       }
+      unlike_ad_once: {
+        Args: { _ad_id: string; _receipt: string }
+        Returns: number | null
+      }
     }
     Enums: {
       app_role: "admin" | "moderator" | "user"

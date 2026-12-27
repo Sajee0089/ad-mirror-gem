@@ -3,9 +3,9 @@ import { ThumbsUp } from "lucide-react";
 import { toast } from "sonner";
 import { formatCount } from "@/lib/utils";
 
-// A fresh receipt for each ad, never a visitor ID. Keep it only until the
-// server confirms the tap, so a lost response can be retried safely.
-type Like = { receipt?: string; pending?: boolean; total?: number };
+// Each ad has a different random receipt. Keep it in this browser while
+// liked so only the original browser can request removal.
+type Like = { receipt?: string; liked: boolean; pending?: boolean; total?: number };
 const likes = new Map<string, Like>();
 const listeners = new Set<() => void>();
 const prefix = "ads-sl:like:";
@@ -13,6 +13,13 @@ const prefix = "ads-sl:like:";
 function subscribe(listener: () => void) {
   listeners.add(listener);
   return () => { listeners.delete(listener); };
+}
+
+function fromStorage(saved: string | null): Like {
+  // The original version kept just a count, with no proof for removal.
+  if (saved && /^\d+$/.test(saved)) return { liked: true };
+  if (saved?.startsWith("liked:")) return { liked: true, receipt: saved.slice(6) };
+  return { liked: false, receipt: saved || undefined };
 }
 
 function readLike(id: string) {
@@ -23,9 +30,7 @@ function readLike(id: string) {
     } catch {
       // Still support visitors with browser storage disabled.
     }
-    likes.set(id, saved && /^\d+$/.test(saved)
-      ? { total: Number(saved) }
-      : { receipt: saved || undefined });
+    likes.set(id, fromStorage(saved));
   }
   return likes.get(id)!;
 }
@@ -36,16 +41,22 @@ function publish(id: string, state: Like) {
 }
 
 window.addEventListener("storage", event => {
-  if (!event.key?.startsWith(prefix) || !event.newValue) return;
+  if (!event.key?.startsWith(prefix)) return;
   const id = event.key.slice(prefix.length);
-  if (/^\d+$/.test(event.newValue)) publish(id, { total: Number(event.newValue) });
+  const next = fromStorage(event.newValue);
+  const previous = likes.get(id);
+  if (previous?.total !== undefined) {
+    next.total = Math.max(0, previous.total + Number(next.liked) - Number(previous.liked));
+  }
+  publish(id, next);
 });
 
-function remember(id: string, value: string) {
+function remember(id: string, value: string | null) {
   try {
-    localStorage.setItem(prefix + id, value);
+    if (value === null) localStorage.removeItem(prefix + id);
+    else localStorage.setItem(prefix + id, value);
   } catch {
-    // The in-memory state still prevents repeat taps on this page.
+    // The in-memory state still works until the visitor leaves.
   }
 }
 
@@ -57,17 +68,24 @@ function newReceipt() {
   return hex.replace(/^(........)(....)(....)(....)(............)$/, "$1-$2-$3-$4-$5");
 }
 
-async function like(id: string) {
+async function toggleLike(id: string, count: number) {
   const current = readLike(id);
-  if (current.pending || current.total !== undefined) return;
+  if (current.pending) return;
+  if (current.liked && !current.receipt) {
+    toast.info("This older like has no saved receipt and can’t be removed.");
+    return;
+  }
+  const liked = !current.liked;
+  const action = liked ? "like_ad_once" : "unlike_ad_once";
+  let receipt = current.receipt;
 
   try {
-    const receipt = current.receipt ?? newReceipt();
-    remember(id, receipt);
-    publish(id, { pending: true, receipt });
+    receipt ??= newReceipt();
+    if (liked) remember(id, receipt);
+    publish(id, { pending: true, liked, receipt, total: Math.max(0, count + (liked ? 1 : -1)) });
 
     // Bypass the signed-in client so even members send no account session.
-    const response = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/rest/v1/rpc/like_ad_once`, {
+    const response = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/rest/v1/rpc/${action}`, {
       method: "POST",
       credentials: "omit",
       referrerPolicy: "no-referrer",
@@ -80,14 +98,12 @@ async function like(id: string) {
     });
     if (!response.ok) throw new Error("Like failed");
     const total = await response.json();
-    if (!Number.isSafeInteger(total) || total < 1) throw new Error("Ad unavailable");
-    remember(id, String(total));
-    publish(id, { total });
+    if (!Number.isSafeInteger(total) || total < 0) throw new Error("Ad unavailable");
+    remember(id, liked ? `liked:${receipt}` : null);
+    publish(id, { liked, receipt: liked ? receipt : undefined, total });
   } catch {
-    const latest = readLike(id);
-    if (latest.total !== undefined) return;
-    publish(id, { receipt: latest.receipt });
-    toast.error("Couldn’t save your like. Please try again.");
+    publish(id, { ...current, receipt });
+    toast.error(liked ? "Couldn’t save your like. Please try again." : "Couldn’t remove your like. Please try again.");
   }
 }
 
@@ -95,20 +111,20 @@ type Props = { adId: string; count: number; compact?: boolean };
 
 export default function AdLikeButton({ adId, count, compact }: Props) {
   const state = useSyncExternalStore(subscribe, () => readLike(adId));
-  const pressed = !!state.pending || state.total !== undefined;
-  const total = Math.max(count, state.total ?? 0) + (state.pending ? 1 : 0);
+  const pressed = state.liked;
+  const total = state.total ?? count;
 
   return (
     <button
       type="button"
-      aria-label={`Like this ad, ${total} ${total === 1 ? "like" : "likes"}`}
+      aria-label={`${pressed ? "Remove like" : "Like this ad"}, ${total} ${total === 1 ? "like" : "likes"}`}
       aria-pressed={pressed}
       aria-busy={!!state.pending}
-      aria-disabled={pressed}
-      onClick={() => void like(adId)}
+      aria-disabled={!!state.pending}
+      onClick={() => void toggleLike(adId, total)}
       className={`relative z-10 inline-flex shrink-0 items-center justify-center gap-1 rounded-md touch-manipulation focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600 transition-colors ${
         compact ? "min-h-10 min-w-10 -my-3 -mx-1" : "min-h-11 min-w-11 px-1 -mx-1"
-      } ${pressed ? "text-blue-600 cursor-default" : "hover:text-blue-600"}`}
+      } ${pressed ? "text-blue-600" : "[@media(hover:hover)]:hover:text-blue-600"}`}
     >
       <ThumbsUp aria-hidden="true" className={compact ? "w-3.5 h-3.5" : "w-4 h-4"} fill={pressed ? "currentColor" : "none"} />
       <span aria-live="polite">{formatCount(total)}</span>
