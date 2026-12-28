@@ -97,3 +97,15 @@
     background: var(--hero-gradient);
   }
 }
+
+/* First response and readers without JavaScript. React replaces this tree. */
+.public-preview header { @apply flex items-center gap-3 rounded-lg bg-nav text-white px-4 py-3; }
+.public-preview h1 { @apply text-xl sm:text-2xl font-semibold my-4; }
+.public-preview h2 { @apply text-base font-semibold mt-6 mb-2; }
+.public-preview a { @apply underline underline-offset-2; }
+.public-preview ul { @apply my-3 space-y-2; }
+.public-preview li { @apply rounded-lg bg-card border p-3; }
+.public-preview li > p { @apply mt-1 text-sm text-muted-foreground; }
+.public-preview nav ul { @apply flex flex-wrap gap-2 space-y-0; }
+.public-preview nav li { @apply px-3 py-2 text-sm; }
+.public-preview footer { @apply text-sm mt-5 mb-2; }

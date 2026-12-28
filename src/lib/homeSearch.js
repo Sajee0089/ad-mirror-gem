@@ -39,7 +39,7 @@ export const contactPage = {
   },
 };
 
-const description = "Browse Sri Lanka ads by district, city and category. Compare personal ads and spa listings, or learn how to post a classified ad on Ads SL.";
+const description = "Browse the latest SL ads by city, district and category in Sri Lanka. Compare listings, check prices where shown and contact advertisers without signing in.";
 export const homeSearch = {
   path: "/",
   title: "SL Ads by City and District | Ads SL Sri Lanka",

@@ -1,5 +1,6 @@
 import { publisher } from "./homeSearch.js";
 import { SITE_URL, categorySlugMap, districts, districtToSlug } from "./catalog.js";
+import { cityLinks, cityPath } from "./localPages.js";
 
 // Keep the initial HTML and the titles after client navigation consistent.
 const segmenter = typeof Intl.Segmenter === "function"
@@ -25,6 +26,13 @@ export function searchTitle(title, location = "") {
 }
 
 export function directoryMeta(category, district) {
+  if (district && !category) {
+    const h1 = "SL Ads in " + district + " District";
+    return {
+      h1, title: searchTitle(h1),
+      description: "Browse current classified ads in " + district + " District, Sri Lanka. Filter by city and compare locations, listings and advertised prices.",
+    };
+  }
   const heading = (category || "Classified") + " ads in " + (district || "Sri Lanka");
   return {
     h1: heading, title: searchTitle(heading),
@@ -106,10 +114,25 @@ export function collectionSchema(path, meta, items, kind, trail = []) {
 
 // Give both renderers the same public links and local information.
 // Never generate district/category pages from arbitrary user text.
-export function directoryInfo(category, district, items) {
+export function directoryInfo(category, district, items, city = undefined) {
   const slug = category && categorySlugMap[category];
   const area = district && districtToSlug(district);
   const districtPath = "/district/" + area;
+  const localLinks = district && !category ? cityLinks(items, district) : [];
+  if (city && district && !category) {
+    const path = cityPath(district, city);
+    const count = items.filter(ad => ad.city === city).length;
+    const h1 = "SL Ads in " + city;
+    return {
+      path, h1, title: searchTitle(h1, district),
+      description: "Browse classified ads in " + city + ", " + district + " District, Sri Lanka. Compare recent listings and check details with the advertiser.",
+      intro: count + (count === 1 ? " listing" : " listings") + " in " + city + ", " + district + " District, newest first.",
+      trail: [[districtPath, district]], groups: [],
+      relatedHeading: "Browse more in " + district,
+      related: [[districtPath, "All ads in " + district], ...localLinks.filter(([href]) => href !== path)],
+      noIndex: !localLinks.some(([href]) => href === path),
+    };
+  }
   const path = slug ? (area ? "/" + area : "") + "/" + slug : districtPath;
   const meta = directoryMeta(category, district);
   const trail = district && category ? [[districtPath, district]] : [];
@@ -126,12 +149,13 @@ export function directoryInfo(category, district, items) {
     }
   }
   const cities = [...new Set(items.map(item => item.city).filter(Boolean))].sort();
-  const local = district && cities.length ? " Cities include " + cities.slice(0, 5).join(", ") + "." : "";
+  const local = district && cities.length ? " Locations include " + cities.slice(0, 5).join(", ") + "." : "";
   const intro = items.length
     ? items.length + (items.length === 1 ? " listing" : " listings") + " in " + (district || "Sri Lanka") + ", newest first." + local
     : "No listings are available in " + (district || "Sri Lanka") + " for this selection.";
   return {
-    ...meta, path, intro, related, trail,
+    ...meta, path, intro, related, trail, noIndex: false,
+    groups: localLinks.length ? [{ heading: "Browse by city", links: localLinks }] : [],
     relatedHeading: category && district ? "Browse more" : category ? "Browse by district" : "Browse by category",
   };
 }

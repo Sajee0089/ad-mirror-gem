@@ -12,19 +12,20 @@ import Navbar from "./Navbar";
 import AdCard from "./AdCard";
 import { Button } from "./ui/button";
 
-export default function Directory({ category, district }: { category?: string; district?: string }) {
+export default function Directory({ category, district, cityName }: { category?: string; district?: string; cityName?: string }) {
   const filters: Record<string, string> = {};
   if (category) filters.category = category;
   if (district) filters.district = district;
   const { data: allAds = [], isLoading: loading, isError, refetch } = usePublicResults<DbAd>("directory", filters);
-  const [city, setCity] = useState("");
+  const [filterCity, setCity] = useState("");
+  const city = cityName || filterCity;
   const [page, setCurrentPage] = useState(1);
   const ads = city ? allAds.filter(ad => ad.city === city) : allAds;
   const totalPages = Math.ceil(ads.length / homePageSize);
   const currentPage = page > totalPages ? 1 : page;
   const offset = (currentPage - 1) * homePageSize;
   const adCards = ads.slice(offset, offset + homePageSize).map(asCard);
-  const info = directoryInfo(category, district, allAds);
+  const info = directoryInfo(category, district, allAds, cityName);
   const schema = collectionSchema(info.path, info, ads.slice(offset, offset + homePageSize), "ad", info.trail);
   const Icon = district ? MapPin : Tag;
   const changePage = (next: number) => {
@@ -35,7 +36,7 @@ export default function Directory({ category, district }: { category?: string; d
   return (
     <div className="min-h-screen bg-background">
       <PageSeo title={info.title} description={info.description} canonical={SITE_URL + info.path}
-        noIndex={!isError && !loading && !allAds.length} schema={schema} />
+        noIndex={!isError && !loading && (!allAds.length || info.noIndex)} schema={schema} />
       <Navbar />
       <main className="max-w-5xl mx-auto px-4 py-6">
         <nav className="flex items-center flex-wrap gap-1 text-sm text-muted-foreground mb-4" aria-label="Breadcrumb">
@@ -46,7 +47,7 @@ export default function Directory({ category, district }: { category?: string; d
             </span>
           ))}
           <ChevronRight className="w-3 h-3" />
-          <span aria-current="page">{category || district}</span>
+          <span aria-current="page">{category || cityName || district}</span>
         </nav>
         <div className="flex items-center gap-2 mb-2">
           <Icon className="w-6 h-6 shrink-0 text-primary" />
@@ -54,21 +55,21 @@ export default function Directory({ category, district }: { category?: string; d
         </div>
         {!loading && !isError && allAds.length > 0 && (
           <p className="text-sm text-muted-foreground mb-4" role="status">
-            {city ? ads.length + (ads.length === 1 ? " listing" : " listings") + " in " + city : info.intro}
+            {filterCity ? ads.length + (ads.length === 1 ? " listing" : " listings") + " in " + city : info.intro}
           </p>
         )}
-        {info.related.length > 0 && (
-          <nav className="mb-5" aria-label={info.relatedHeading}>
-            <h2 className="text-sm font-medium mb-2">{info.relatedHeading}</h2>
+        {[...(info.groups || []), { heading: info.relatedHeading, links: info.related }].map(({ heading, links }) => links.length > 0 && (
+          <nav key={heading} className="mb-5" aria-label={heading}>
+            <h2 className="text-sm font-medium mb-2">{heading}</h2>
             <div className="flex flex-wrap gap-2">
-              {info.related.map(([path, label]) => (
+              {links.map(([path, label]) => (
                 <Link key={path} to={path} className="text-sm px-3 py-2 rounded-full bg-secondary hover:underline">{label}</Link>
               ))}
             </div>
           </nav>
-        )}
+        ))}
 
-        {district && (
+        {district && !cityName && (
           <div className="mb-4 max-w-sm">
             <CitySelect district={district} value={city} onChange={next => { setCity(next); setCurrentPage(1); }} />
           </div>
@@ -104,7 +105,8 @@ export default function Directory({ category, district }: { category?: string; d
 
         <section className="border-t pt-5 mt-8 text-sm">
           <h2 className="text-lg font-semibold mb-2">How to compare listings</h2>
-          {district && <p className="mb-2">Choose All cities to include ads that only specify {district} district.</p>}
+          {district && !cityName && <p className="mb-2">Choose All cities to include ads that only specify {district} district.</p>}
+          {cityName && <p className="mb-2">Only ads listed in {cityName} appear here. Choose all ads in {district} to include nearby areas.</p>}
           <p>Check the date, location and price. Confirm the full cost with the advertiser before making a payment.</p>
           <p className="mt-3 flex flex-wrap gap-4">
             <Link className="underline" to="/">Browse all ads</Link>

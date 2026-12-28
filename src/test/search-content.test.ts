@@ -9,7 +9,8 @@ describe("public page content", () => {
     expect(title.length).toBeLessThanOrEqual(66);
     expect(title).toMatch(/… \| Nuwara Eliya \| Ads SL$/);
     expect(excerpt("One two three four", 12)).toBe("One two…");
-    expect(directoryMeta(null, "Matale").title).toBe("Classified ads in Matale | Ads SL");
+    expect(directoryMeta(null, "Matale").title).toBe("SL Ads in Matale District | Ads SL");
+    expect(directoryMeta("Rooms", "Matale").title).toBe("Rooms ads in Matale | Ads SL");
   });
   it("provides navigable neighbors without self-links or invalid routes", () => {
     const items = ["first", "second", "../bad", "third"].map(slug => ({ slug, title: slug }));

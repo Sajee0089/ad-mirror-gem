@@ -1,6 +1,7 @@
 import { asCard, type DbAd } from "@/lib/adCards";
 import { homeSearch } from "@/lib/homeSearch";
-import { loadBatch } from "@/lib/homeFeed";
+import { initialCards, loadBatch } from "@/lib/homeFeed";
+import { homeDirectory } from "@/lib/localPages";
 import { homePageSize } from "@/lib/publicListings";
 import { matchesSearch } from "@/lib/cities";
 import Navbar from "@/components/Navbar";
@@ -10,25 +11,26 @@ import AdCard from "@/components/AdCard";
 import type { AdType } from "@/components/AdCard";
 import AdDetailModal from "@/components/AdDetailModal";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
-import { districts } from "@/data/districts";
-import { getDistrictUrl, getCategoryUrl, categorySlugMap } from "@/lib/seo";
 import PageSeo from "@/components/PageSeo";
 
 const Index = () => {
   const [cachedAds] = useState(() => {
     if (typeof window === "undefined") return null;
+    const preview = initialCards(document);
     try {
+      // Keep later pages intact when returning from a listing.
+      if (preview && !(Number(sessionStorage.getItem("indexCurrentPage")) > 1)) return preview;
       const raw = sessionStorage.getItem("indexAdsCacheCityV1");
-      if (!raw) return null;
+      if (!raw) return preview;
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed) && parsed.length > 0) return parsed as DbAd[];
     } catch {}
-    return null;
+    return preview;
   });
 
   const [attempt, setAttempt] = useState(0);
@@ -119,8 +121,7 @@ const Index = () => {
   };
 
   const dbAdCards = dbAds.map(asCard);
-  const availableDistricts = districts.filter(name => dbAds.some(ad => ad.location === name));
-  const availableCategories = Object.keys(categorySlugMap).filter(name => dbAds.some(ad => ad.category === name));
+  const directory = homeDirectory(dbAds);
 
   const filteredAds = dbAdCards.filter((ad) => {
     if (selectedCategory && ad.category !== selectedCategory) return false;
@@ -251,16 +252,13 @@ const Index = () => {
             </div>
             {dbAds.length > 0 && (
               <nav className="mt-6 border-t pt-4" aria-label="Browse current listings">
-                {[
-                  { heading: "Browse Sri Lanka ads by district", names: availableDistricts, url: getDistrictUrl },
-                  { heading: "Categories with listings", names: availableCategories, url: getCategoryUrl },
-                ].map(({ heading, names, url }) => names.length > 0 && (
+                {directory.map(({ heading, links }) => (
                   <div key={heading} className="mb-4">
                     <h2 className="text-lg font-semibold mb-2">{heading}</h2>
                     <ul className="flex flex-wrap gap-2 text-sm">
-                      {names.map(name => (
-                        <li key={name}>
-                          <Link className="block rounded-md bg-secondary px-3 py-2 hover:underline" to={url(name)}>{name}</Link>
+                      {links.map(([path, name]) => (
+                        <li key={path}>
+                          <Link className="block rounded-md bg-secondary px-3 py-2 hover:underline" to={path}>{name}</Link>
                         </li>
                       ))}
                     </ul>

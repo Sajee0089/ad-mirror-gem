@@ -7,7 +7,7 @@ export function escape(value) {
 
 // Helmet takes ownership of the marked elements once React loads, including
 // when navigating between a listing and a category without a full page load.
-export function renderHtml(template, { path, title, description, image = null, h1, byline = null, intro = null, price = null, links = [], schema = null, empty = undefined, article = null, related = [], relatedHeading = "" }) {
+export function renderHtml(template, { path, title, description, image = null, h1, byline = null, intro = null, price = null, links = [], schema = null, empty = undefined, noIndex = false, article = null, related = [], relatedHeading = "", groups = [], cards = [] }) {
   const url = SITE_URL + path;
   const photo = /^https:\/\//i.test(image ?? "") ? image : SITE_URL + "/logo.png";
   const meta = (name, content) =>
@@ -33,19 +33,25 @@ export function renderHtml(template, { path, title, description, image = null, h
     return `<${tag}>${text}</${tag}>`;
   }).join("\n") : intro ? `<p style="white-space:pre-line">${escape(intro)}</p>` : "";
   const footer = '<footer><a href="/about">About Ads SL</a> · <a href="/contact">Contact support</a> · <a href="/privacy">Privacy policy</a> · <a href="/terms">Terms of service</a></footer>';
-  const body = `<main style="max-width:56rem;margin:auto;padding:1rem;overflow-wrap:anywhere">
+  const navigation = groups.map(({ heading, links }) =>
+    `<nav aria-label="${escape(heading)}"><h2>${escape(heading)}</h2><ul>${list(links)}</ul></nav>`).join("");
+  const seed = path === "/" && cards.length
+    ? `<script type="application/json" id="initial-ads">${JSON.stringify(cards).replaceAll("<", "\\u003c")}</script>` : "";
+  const body = `<main class="public-preview" style="max-width:56rem;margin:auto;padding:1rem;overflow-wrap:anywhere">
+    ${path === "/" ? '<header><a href="/">Ads SL</a> · <a href="/blogs">Blogs</a></header>' : ""}
     <h1>${escape(h1)}</h1>
     ${byline ? `<p>${escape(byline)}</p>` : ""}
     ${price ? `<p><strong>Price ${escape(price)}</strong></p>` : ""}
     ${content}
-    ${links.length ? `<ul>${list(links)}</ul>` : ""}
+    ${links.length ? `<ul${path === "/" ? ' aria-label="Latest ads"' : ""}>${list(links)}</ul>` : ""}
+    ${navigation}
     ${related.length ? `<section><h2>${escape(relatedHeading)}</h2><ul>${list(related)}</ul></section>` : ""}
     ${schema?.["@type"] === "ItemPage" || empty !== undefined ? footer : ""}
     ${path !== "/" ? '<a href="/">Browse all ads</a>' : ""}
-  </main>`;
+  </main>${seed}`;
   return template
     .replace(/<title>.*?<\/title>/, () => `<title>${escape(title)}</title>`)
-    .replace('content="index, follow, max-image-preview:large"', empty ? 'content="noindex, follow"' : '$&')
+    .replace('content="index, follow, max-image-preview:large"', (noIndex || empty) ? 'content="noindex, follow"' : '$&')
     .replace("</head>", () => tags.join("\n") + "\n</head>")
     .replace('<div id="root"></div>', () => `<div id="root">${body}</div>`);
 }

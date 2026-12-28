@@ -1,6 +1,14 @@
 {
   "rewrites": [
     {
+      "source": "/",
+      "destination": "/api/seo?route=home"
+    },
+    {
+      "source": "/district/:district/:city",
+      "destination": "/api/seo?route=district/:district/:city"
+    },
+    {
       "source": "/listing-feed",
       "destination": "/api/listings"
     },
@@ -86,6 +94,11 @@
   },
   "trailingSlash": false,
   "redirects": [
+    {
+      "source": "/index.html",
+      "destination": "/",
+      "permanent": true
+    },
     {
       "source": "/privacy-policy",
       "destination": "/privacy",

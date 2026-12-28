@@ -54,6 +54,7 @@ const App = () => (
             {/* SEO pages */}
             <Route path="/ad/:slug" element={<AdPage />} />
             <Route path="/district/:district" element={<DistrictPage />} />
+            <Route path="/district/:district/:city" element={<DistrictPage />} />
             <Route path="/:category" element={<CategoryPage />} />
             <Route path="/:district/:category" element={<CategoryPage />} />
             {/* Catch-all */}

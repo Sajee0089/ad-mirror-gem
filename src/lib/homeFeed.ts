@@ -1,4 +1,21 @@
-import { publicListings, readListings } from "./publicListings";
+import { homePageSize, publicListings, readListings } from "./publicListings";
+import type { DbAd } from "./adCards";
+
+// This element is inside #root, so it disappears on the initial React mount.
+// Client-side navigation will never pick up a previous document's preview.
+export function initialCards(doc: Document): DbAd[] | null {
+  const raw = doc.querySelector('#root > script#initial-ads[type="application/json"]')?.textContent;
+  if (!raw) return null;
+  try {
+    const cards = JSON.parse(raw);
+    if (Array.isArray(cards) && cards.length > 0 && cards.length <= homePageSize &&
+        cards.every(ad => ad && typeof ad.id === "string" && typeof ad.slug === "string" &&
+          /^[a-z0-9_-]+$/i.test(ad.slug) && typeof ad.title === "string" && typeof ad.description === "string")) {
+      return cards.map(ad => ({ ...ad, contact_phone: null, additional_image_urls: null }));
+    }
+  } catch { /* Fall back to the existing cache and public feed. */ }
+  return null;
+}
 
 // A slow direct request can still win while the same-origin fallback is running.
 export type PublicPart = "first" | "more" | "directory" | "ad" | "blog" | "blogs";

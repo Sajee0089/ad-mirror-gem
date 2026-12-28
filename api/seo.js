@@ -2,6 +2,9 @@ import { articleBlocks, articleSchema, blogIndex, collectionSchema, directoryInf
 import { readFileSync } from "node:fs";
 import { SITE_URL, districts, districtToSlug, categorySlugMap } from "../src/lib/catalog.js";
 import { listingMetadata, formatPrice, locationLabel } from "../src/lib/listing.js";
+import { homeSearch } from "../src/lib/homeSearch.js";
+import { homePageSize } from "../src/lib/publicListings.js";
+import { cityFromSlug, homeDirectory } from "../src/lib/localPages.js";
 import { generateSitemap, validSlug, adParents } from "../scripts/generate-sitemap.mjs";
 import { renderHtml } from "../scripts/render-html.mjs";
 
@@ -50,10 +53,52 @@ async function suggestions(kind, slug) {
   }
 }
 
+// Keep the initial public document independent of sessions and account
+// lookups. Never serialize a full database row into the page.
+const cardFields = [
+  "id", "slug", "title", "description", "category", "location", "city", "price_lkr",
+  "image_url", "badge", "cashback", "verified_member", "approved_at", "created_at",
+  "view_count", "favorite_count",
+];
+const publicRow = ad => ad?.status === "approved" && validSlug(ad.slug);
+
+async function homepage(template, res) {
+  let html;
+  try {
+    // The second, narrow projection keeps links to active districts beyond
+    // the first 15 cards without downloading their text or photos.
+    const [latest, inventory] = await Promise.all([
+      rows("ads", ["status", ...cardFields].join(","), { limit: String(homePageSize) }, false, true),
+      rows("ads", "status,slug,location,city,category", { limit: "1000" }, false, true).catch(() => null),
+    ]);
+    const cards = latest.filter(ad => publicRow(ad) && ad.title && ad.id).slice(0, homePageSize).map(ad => {
+      const item = Object.fromEntries(cardFields.map(key => [key, ad[key]]));
+      item.description = excerpt(ad.description, 280);
+      return item;
+    });
+    const links = cards.map(ad => [
+      "/ad/" + ad.slug, ad.title,
+      [locationLabel(ad), ad.category, formatPrice(ad.price_lkr)].filter(Boolean).join(" · "),
+    ]);
+    const groups = homeDirectory(inventory?.filter(publicRow) || cards);
+    html = renderHtml(template, { ...homeSearch, links, groups, cards });
+    if (cards.length && inventory) {
+      res.setHeader("Cache-Control", "public, max-age=0, must-revalidate");
+      res.setHeader("Vercel-CDN-Cache-Control", "max-age=30");
+    }
+  } catch {
+    // A temporary read failure must not strand the interactive homepage.
+    // The browser still has both feed paths, the session cache and Retry.
+    html = renderHtml(template, { ...homeSearch, groups: homeDirectory() });
+  }
+  return res.status(200).end(html);
+}
+
 async function pageFor(route) {
   const path = "/" + route;
-  const [kind, slug, extra] = route.split("/");
-  if (extra !== undefined || !validSlug(kind) || (slug !== undefined && !validSlug(slug))) return null;
+  const [kind, slug, town, extra] = route.split("/");
+  if (extra !== undefined || !validSlug(kind) || (slug !== undefined && !validSlug(slug)) ||
+    (town !== undefined && (kind !== "district" || !validSlug(town)))) return null;
   if (kind === "ad" && slug) {
     const [ad] = await rows("ads", "slug,title,description,location,city,category,image_url,additional_image_urls,price_lkr", { slug: "eq." + slug }, true);
     if (!ad) return null;
@@ -85,19 +130,22 @@ async function pageFor(route) {
   const district = locations.get(kind === "district" ? slug : kind);
   const category = categories.get(slug || kind);
   if (kind === "district" ? !district : (!category || (slug && !district))) return null;
+  const city = town && cityFromSlug(district, town);
+  if (town && !city) return null;
   const filters = {};
   if (category) filters.category = "eq." + category;
   if (district) filters.location = "eq." + district;
-  const items = (await rows("ads", "slug,title,description,location,city,category,price_lkr", filters))
+  const all = (await rows("ads", "slug,title,description,location,city,category,price_lkr", filters))
     .filter(ad => validSlug(ad.slug));
+  const items = city ? all.filter(ad => ad.city === city) : all;
   const links = items.map(ad => {
     const details = [district ? ad.city : locationLabel(ad), !category && ad.category, formatPrice(ad.price_lkr),
       excerpt(ad.description, 115)].filter(Boolean).join(" · ");
     return ["/ad/" + ad.slug, ad.title, details];
   });
-  const info = directoryInfo(category, district, items);
+  const info = directoryInfo(category, district, all, city);
   return {
-    ...info, links, empty: !links.length,
+    ...info, links, empty: !links.length, noIndex: info.noIndex || !links.length,
     schema: collectionSchema(path, info, items, "ad", info.trail),
   };
 }
@@ -112,7 +160,7 @@ export default async function handler(req, res) {
   try {
     if (sitemap) {
       const [ads, blogs] = await Promise.all([
-        rows("ads", "slug,status,category,location"), rows("blog_posts", "slug"),
+        rows("ads", "slug,status,category,location,city"), rows("blog_posts", "slug"),
       ]);
       res.setHeader("Content-Type", "application/xml; charset=utf-8");
       res.setHeader("Cache-Control", "public, max-age=0, must-revalidate");
@@ -121,12 +169,13 @@ export default async function handler(req, res) {
     }
     template = readFileSync(process.cwd() + "/dist/app.html", "utf8");
     res.setHeader("Content-Type", "text/html; charset=utf-8");
+    if (route === "home") return await homepage(template, res);
     const page = await pageFor(route);
     if (!page) {
       res.setHeader("X-Robots-Tag", "noindex");
       return res.status(404).end(template);
     }
-    if (page.empty) res.setHeader("X-Robots-Tag", "noindex, follow");
+    if (page.noIndex || page.empty) res.setHeader("X-Robots-Tag", "noindex, follow");
     return res.status(200).end(renderHtml(template, page));
   } catch (error) {
     console.error("Public page unavailable", error.message);
