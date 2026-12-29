@@ -11,22 +11,21 @@ export default function AdContactButtons({ phone, detailed = false }: { phone: s
   const call = `tel:+${digits}`;
   const whatsapp = `https://wa.me/${digits}`;
   if (detailed) {
-    const number = "+" + digits.replace(/^94(\d{2})(\d{3})(\d{4})$/, "94 $1 $2 $3");
-    const link = "flex flex-col items-center justify-center gap-0.5 rounded-xl px-1.5 py-2.5 text-sm font-semibold text-white transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
-    const caption = "text-[11px] min-[360px]:text-xs font-medium tabular-nums [overflow-wrap:anywhere]";
+    const link = "flex min-h-11 items-center justify-center gap-2 rounded-lg border bg-card px-2 py-2 text-sm sm:text-base font-semibold tabular-nums transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current";
     return (
-      <div className="grid grid-cols-2 gap-2 sm:gap-3 md:w-[53%]">
-        <a href={call} className={`${link} bg-nav hover:bg-nav/90`}>
-          <span className="inline-flex items-center gap-1.5">
-            <Phone aria-hidden="true" className="h-4 w-4" /> Call
-          </span>
-          <span className={caption}>{number}</span>
+      <div className="grid gap-2">
+        <a href={call} className={`${link} border-primary text-primary hover:bg-primary/5 dark:text-rose-400`}>
+          <Phone aria-hidden="true" className="h-4 w-4" /> Call +{digits}
         </a>
-        <a href={whatsapp} target="_blank" rel="noopener noreferrer" className={`${link} bg-emerald-700 hover:bg-emerald-800`}>
-          <span className="inline-flex items-center gap-1.5">
-            <MessageCircle aria-hidden="true" className="h-4 w-4" /> WhatsApp
+        <a
+          href={whatsapp} target="_blank" rel="noopener noreferrer"
+          className={`${link} border-green-600 text-green-700 hover:bg-green-500/5 dark:text-green-400`}
+        >
+          <span aria-hidden="true" className="relative grid h-[18px] w-[18px] place-items-center">
+            <MessageCircle className="absolute h-full w-full" />
+            <Phone className="h-2.5 w-2.5" fill="currentColor" />
           </span>
-          <span className={caption}>{number}</span>
+          WhatsApp +{digits}
         </a>
       </div>
     );

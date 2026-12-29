@@ -1,9 +1,9 @@
 import { useState } from "react";
-import { Heart, Share2, Tag } from "lucide-react";
+import { Heart, Share2 } from "lucide-react";
 import { toast } from "sonner";
 import type { DbAd } from "@/lib/adCards";
 import { internationalDigits } from "@/lib/contactPhone";
-import AdLikeButton from "./AdLikeButton";
+import AdLikeButton, { AdLikeCount } from "./AdLikeButton";
 import AdContactButtons from "./AdContactButtons";
 
 type Props = {
@@ -12,6 +12,8 @@ type Props = {
   saved: boolean;
   onSave: () => Promise<void>;
 };
+
+const actionClass = "inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg bg-nav text-sm font-semibold text-nav-foreground transition-colors hover:bg-nav/90 touch-manipulation focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
 
 const rupees = new Intl.NumberFormat("en-US", {
   minimumFractionDigits: 2,
@@ -55,16 +57,16 @@ export default function AdActions({ ad, url, saved, onSave }: Props) {
   }
 
   return (
-    <section aria-label="Ad actions and contact" className="mb-6 rounded-2xl border border-border bg-card text-card-foreground shadow-sm">
-      <div className="grid grid-cols-[1.25fr_1fr_1fr] sm:grid-cols-3 items-center p-1 text-[13px] sm:text-sm font-semibold [&_button]:rounded-xl [&_button]:touch-manipulation [&_button:focus-visible]:outline [&_button:focus-visible]:outline-2 [&_button:focus-visible]:outline-primary">
-        <AdLikeButton adId={ad.id} count={ad.favorite_count || 0} labeled />
+    <section aria-label="Ad actions and contact" className="mb-4">
+      <div className="grid grid-cols-3 gap-2 sm:gap-3">
+        <AdLikeButton adId={ad.id} count={ad.favorite_count || 0} actionClassName={`${actionClass} aria-pressed:bg-blue-700`} />
         <button
           type="button"
           onClick={save}
           disabled={saving}
           aria-pressed={saved}
           aria-label={saved ? "Remove from saved ads" : "Save ad"}
-          className="flex min-h-11 items-center justify-center gap-1.5 hover:bg-secondary aria-pressed:text-primary aria-pressed:bg-primary/5 disabled:opacity-60"
+          className={`${actionClass} aria-pressed:bg-primary disabled:opacity-60`}
         >
           <Heart aria-hidden="true" className="h-4 w-4" fill={saved ? "currentColor" : "none"} />
           {saved ? "Saved" : "Save"}
@@ -72,13 +74,13 @@ export default function AdActions({ ad, url, saved, onSave }: Props) {
         <button
           type="button"
           onClick={share}
-          className="flex min-h-11 items-center justify-center gap-1.5 hover:bg-secondary"
+          className={actionClass}
         >
           <Share2 aria-hidden="true" className="h-4 w-4" /> Share
         </button>
       </div>
       {showLink && (
-        <label className="block px-4 pb-3 text-sm font-medium">
+        <label className="block pt-3 text-sm font-medium">
           Copy this ad link
           <input
             autoFocus readOnly value={url}
@@ -88,24 +90,19 @@ export default function AdActions({ ad, url, saved, onSave }: Props) {
           />
         </label>
       )}
-      <div className="mx-3 flex flex-col gap-3 border-t border-border py-3 sm:mx-5 sm:py-4 md:flex-row md:items-center md:justify-between md:gap-5">
-        <div className="flex items-center gap-3">
-          <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-primary/[0.08] text-primary">
-            <Tag aria-hidden="true" className="h-5 w-5" />
-          </span>
-          {hasPrice ? (
-            <div>
-              <p className="text-[11px] font-semibold uppercase tracking-widest text-muted-foreground">Listed price</p>
-              <p className={`font-bold tracking-tight text-primary dark:text-rose-400 sm:text-[26px] ${price >= 10000000 ? "text-[clamp(1rem,6vw,1.5rem)]" : "text-2xl"}`}>
-                Rs. {rupees.format(price)}
-              </p>
-            </div>
-          ) : (
-            <p className="font-semibold">
-              {ad.contact_phone && internationalDigits(ad.contact_phone) ? "Ask for price" : "Price not listed"}
-            </p>
-          )}
-        </div>
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-3">
+        {hasPrice ? (
+          <p className="text-xl sm:text-2xl font-bold tracking-tight text-primary dark:text-rose-400">
+            Rs. {rupees.format(price)}
+          </p>
+        ) : (
+          <p className="font-semibold">
+            {ad.contact_phone && internationalDigits(ad.contact_phone) ? "Ask for price" : "Price not listed"}
+          </p>
+        )}
+        <AdLikeCount adId={ad.id} count={ad.favorite_count || 0} />
+      </div>
+      <div className="border-y border-border py-3">
         {ad.contact_phone?.trim() ? (
           <AdContactButtons phone={ad.contact_phone} detailed />
         ) : (

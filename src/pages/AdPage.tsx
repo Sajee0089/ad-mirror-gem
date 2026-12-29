@@ -9,6 +9,8 @@ import { Helmet } from "react-helmet-async";
 import { supabase } from "@/integrations/supabase/client";
 import Navbar from "@/components/Navbar";
 import AdActions from "@/components/AdActions";
+import AdContactButtons from "@/components/AdContactButtons";
+import { internationalDigits } from "@/lib/contactPhone";
 import { Clock3, Eye, MapPin, Tag, ChevronRight } from "lucide-react";
 import { SITE_URL, getDistrictUrl, getCategoryUrl, categorySlugMap, districtToSlug } from "@/lib/seo";
 import { formatCount } from "@/lib/utils";
@@ -222,10 +224,16 @@ const AdPage = () => {
         <AdActions key={ad.id} ad={ad} url={canonicalUrl} saved={isFavorited} onSave={toggleFavorite} />
 
         {/* Description */}
-        <div className="mb-6">
+        <div className="mb-4">
           <h2 className="font-semibold text-lg text-foreground mb-2">Description</h2>
           <p className="text-muted-foreground leading-relaxed whitespace-pre-line break-words">{ad.description}</p>
         </div>
+
+        {ad.contact_phone && internationalDigits(ad.contact_phone) && (
+          <div className="border-t border-border py-3">
+            <AdContactButtons phone={ad.contact_phone} detailed />
+          </div>
+        )}
 
         {/* Internal links */}
         <div className="border-t border-border pt-4 mb-8">

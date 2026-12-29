@@ -1,6 +1,21 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+import { MemoryRouter } from "react-router-dom";
+import { HelmetProvider } from "react-helmet-async";
+import AdPage from "@/pages/AdPage";
 import AdActions from "./AdActions";
+
+vi.mock("./Navbar", () => ({ default: () => null }));
+vi.mock("@/integrations/supabase/client", () => ({
+  supabase: {
+    rpc: async () => ({ error: null }),
+    auth: { getSession: async () => ({ data: { session: null } }) },
+  },
+}));
+vi.mock("./PublicResults", () => ({
+  usePublicResults: () => ({ data: [{ ...ad, slug: "sample-room", category: "Rooms",
+    description: "Close to the station", created_at: "2026-12-01", location: "Colombo" }] }),
+}));
 
 const ad = {
   id: "sample-room", title: "Room for rent", contact_phone: "0771234567",
@@ -13,6 +28,22 @@ const share = () => fireEvent.click(screen.getByRole("button", { name: "Share" }
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+});
+
+it("puts the same publisher links above and below the description, with one action bar", async () => {
+  vi.stubGlobal("scrollTo", vi.fn());
+  render(<HelmetProvider><MemoryRouter><AdPage /></MemoryRouter></HelmetProvider>);
+  const description = await screen.findByText("Close to the station");
+  for (const [name, href] of [["Call", "tel:+94771234567"], ["WhatsApp", "https://wa.me/94771234567"]]) {
+    const links = screen.getAllByRole("link", { name: new RegExp("^" + name) });
+    expect(links).toHaveLength(2);
+    for (const link of links) expect(link).toHaveAttribute("href", href);
+    expect(links[0].compareDocumentPosition(description)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(links[1].compareDocumentPosition(description)).toBe(Node.DOCUMENT_POSITION_PRECEDING);
+  }
+  expect(screen.getByRole("button", { name: "Share" })).toBeVisible();
+  expect(screen.getByText("134 likes")).toBeVisible();
+  expect(screen.getByText("Rs. 6,000.00")).toBeVisible();
 });
 
 it("shows the current ad's price and routes both links to its own number", () => {
