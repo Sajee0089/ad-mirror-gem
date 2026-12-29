@@ -1,17 +1,16 @@
 import type { DbAd } from "@/lib/adCards";
 import { usePublicResults, LoadError } from "@/components/PublicResults";
 import RelatedLinks from "@/components/RelatedLinks";
-import { formatPrice, listingMetadata } from "@/lib/listing";
+import { listingMetadata } from "@/lib/listing";
 import { districts } from "@/data/districts";
 import { useParams, Link } from "react-router-dom";
 import { useEffect, useLayoutEffect, useState } from "react";
 import { Helmet } from "react-helmet-async";
 import { supabase } from "@/integrations/supabase/client";
 import Navbar from "@/components/Navbar";
-import AdContactButtons from "@/components/AdContactButtons";
-import { Eye, Heart, MapPin, Tag, ChevronRight } from "lucide-react";
+import AdActions from "@/components/AdActions";
+import { Clock3, Eye, MapPin, Tag, ChevronRight } from "lucide-react";
 import { SITE_URL, getDistrictUrl, getCategoryUrl, categorySlugMap, districtToSlug } from "@/lib/seo";
-import AdLikeButton from "@/components/AdLikeButton";
 import { formatCount } from "@/lib/utils";
 
 const badgeStyles: Record<string, string> = {
@@ -113,7 +112,6 @@ const AdPage = () => {
   }
 
   const allImages = [ad.image_url, ...(ad.additional_image_urls || [])].filter(Boolean) as string[];
-  const phone = ad.contact_phone || null;
   const canonicalUrl = `${SITE_URL}/ad/${ad.slug}`;
 
   const { title: metaTitle, description: metaDesc, page: jsonLd } = listingMetadata(ad, canonicalUrl);
@@ -195,7 +193,7 @@ const AdPage = () => {
         <h1 className="text-2xl sm:text-3xl font-bold break-words text-foreground mb-2">{ad.title}</h1>
 
         {/* Meta info */}
-        <div className="flex items-center gap-4 text-sm text-muted-foreground mb-4 flex-wrap">
+        <div className="flex items-center gap-x-3 sm:gap-x-4 gap-y-1.5 text-xs sm:text-sm text-muted-foreground mb-4 flex-wrap">
           {district ? (
             <span className="flex items-center gap-1">
               <MapPin className="w-4 h-4" />
@@ -210,43 +208,24 @@ const AdPage = () => {
           <Link to={getCategoryUrl(ad.category)} className="flex items-center gap-1 hover:text-primary">
             <Tag className="w-4 h-4" /> {ad.category}
           </Link>
-          <button
-            onClick={toggleFavorite}
-            aria-label={isFavorited ? "Remove from saved ads" : "Save ad"}
-            aria-pressed={isFavorited}
-            title={isFavorited ? "Remove from saved ads" : "Save ad"}
-            className="flex items-center gap-1 hover:text-primary"
-          >
-            <Heart className={`w-4 h-4 ${isFavorited ? "fill-primary text-primary" : ""}`} />
-          </button>
-          <span className="flex items-center gap-1"><Eye className="w-4 h-4" /> {formatCount(viewCount)}</span>
-          <AdLikeButton adId={ad.id} count={ad.favorite_count || 0} />
-          <span className="text-xs">{getTimeAgo(ad.approved_at || ad.created_at)}</span>
+          <span className="flex items-center gap-3 sm:gap-4 whitespace-nowrap">
+            <span className="flex items-center gap-1">
+              <Eye aria-hidden="true" className="w-4 h-4" /> {formatCount(viewCount)}
+              <span className="sr-only">views</span>
+            </span>
+            <span className="flex items-center gap-1">
+              <Clock3 aria-hidden="true" className="w-4 h-4" /> {getTimeAgo(ad.approved_at || ad.created_at)}
+            </span>
+          </span>
         </div>
 
+        <AdActions key={ad.id} ad={ad} url={canonicalUrl} saved={isFavorited} onSave={toggleFavorite} />
+
         {/* Description */}
-        <div className="border-t border-border pt-4 mb-6">
-          {ad.price_lkr != null && (
-            <p className="mb-3 text-lg font-bold text-foreground">
-              <span className="mr-2 text-sm font-medium text-muted-foreground">Price</span>
-              {formatPrice(ad.price_lkr)}
-            </p>
-          )}
+        <div className="mb-6">
           <h2 className="font-semibold text-lg text-foreground mb-2">Description</h2>
           <p className="text-muted-foreground leading-relaxed whitespace-pre-line break-words">{ad.description}</p>
         </div>
-
-        {/* Contact */}
-        {phone ? (
-          <div className="border-t border-border pt-4 mb-6">
-            <h2 className="font-semibold text-lg text-foreground mb-3">Contact</h2>
-            <AdContactButtons phone={phone} />
-          </div>
-        ) : (
-          <div className="border-t border-border pt-4 mb-6">
-            <p className="text-sm text-muted-foreground italic">No contact details provided.</p>
-          </div>
-        )}
 
         {/* Internal links */}
         <div className="border-t border-border pt-4 mb-8">

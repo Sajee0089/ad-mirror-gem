@@ -107,9 +107,9 @@ async function toggleLike(id: string, count: number) {
   }
 }
 
-type Props = { adId: string; count: number; compact?: boolean };
+type Props = { adId: string; count: number; compact?: boolean; labeled?: boolean };
 
-export default function AdLikeButton({ adId, count, compact }: Props) {
+export default function AdLikeButton({ adId, count, compact, labeled }: Props) {
   const state = useSyncExternalStore(subscribe, () => readLike(adId));
   const pressed = state.liked;
   const total = state.total ?? count;
@@ -123,11 +123,15 @@ export default function AdLikeButton({ adId, count, compact }: Props) {
       aria-disabled={!!state.pending}
       onClick={() => void toggleLike(adId, total)}
       className={`relative z-10 inline-flex shrink-0 items-center justify-center gap-1 rounded-md touch-manipulation focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600 transition-colors ${
+        labeled ? "min-h-11 hover:bg-secondary gap-1.5 aria-pressed:bg-blue-500/10" :
         compact ? "min-h-10 min-w-10 -my-3 -mx-1" : "min-h-11 min-w-11 px-1 -mx-1"
       } ${pressed ? "text-blue-600" : "[@media(hover:hover)]:hover:text-blue-600"}`}
     >
       <ThumbsUp aria-hidden="true" className={compact ? "w-3.5 h-3.5" : "w-4 h-4"} fill={pressed ? "currentColor" : "none"} />
-      <span aria-live="polite">{formatCount(total)}</span>
+      {labeled && (pressed ? "Liked" : "Like")}
+      <span aria-live="polite" className={labeled ? "rounded-full bg-foreground/[0.06] px-1.5 py-0.5 text-[11px] leading-4 tabular-nums" : undefined}>
+        {formatCount(total)}
+      </span>
     </button>
   );
 }
