@@ -1,5 +1,5 @@
 import RelatedLinks from "@/components/RelatedLinks";
-import { articleBlocks, articleSchema, searchTitle } from "@/lib/searchContent";
+import { articleBlocks, articleDateLabel, articleSchema, searchTitle } from "@/lib/searchContent";
 import { LoadError, usePublicResults } from "@/components/PublicResults";
 import { useParams, Link } from "react-router-dom";
 import { Helmet } from "react-helmet-async";
@@ -40,6 +40,10 @@ const BlogPost = () => {
   if (!post) {
     return (
       <div className="min-h-screen bg-background">
+        <Helmet>
+          <title>Blog Post Not Found | Ads SL</title>
+          <meta name="robots" content="noindex, follow" />
+        </Helmet>
         <Navbar />
         <div className="text-center py-20">
           <h1 className="text-2xl font-bold text-foreground mb-4">Blog Post Not Found</h1>
@@ -66,8 +70,8 @@ const BlogPost = () => {
         <meta property="og:description" content={metaDescription} />
         <meta property="og:url" content={canonicalUrl} />
         <meta property="og:image" content={post.image_url || SITE_URL + "/logo.png"} />
-        <meta property="article:published_time" content={publishDate} />
-        <meta property="article:modified_time" content={modifiedDate} />
+        {publishDate && <meta property="article:published_time" content={publishDate} />}
+        {modifiedDate && <meta property="article:modified_time" content={modifiedDate} />}
         {jsonLd.author && <meta property="article:author" content={jsonLd.author.name} />}
         <script type="application/ld+json">{JSON.stringify(jsonLd)}</script>
       </Helmet>
@@ -98,12 +102,13 @@ const BlogPost = () => {
           <span className="flex items-center gap-1">
             <User className="w-4 h-4" /> {jsonLd.author?.name || "Published by Ads SL"}
           </span>
-          <span className="flex items-center gap-1">
+          {publishDate && <span className="flex items-center gap-1">
             <Calendar className="w-4 h-4" />
-            {new Date(post.created_at).toLocaleDateString("en-US", {
-              year: "numeric", month: "long", day: "numeric",
-            })}
-          </span>
+            <time dateTime={publishDate}>{articleDateLabel(publishDate)}</time>
+          </span>}
+          {modifiedDate && modifiedDate !== publishDate && (
+            <span>Updated <time dateTime={modifiedDate}>{articleDateLabel(modifiedDate)}</time></span>
+          )}
         </div>
 
         {post.image_url && (

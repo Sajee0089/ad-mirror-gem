@@ -1,4 +1,5 @@
 {
+  "regions": ["icn1"],
   "rewrites": [
     {
       "source": "/",
@@ -94,6 +95,16 @@
   },
   "trailingSlash": false,
   "redirects": [
+    {
+      "source": "/blog",
+      "destination": "/blogs",
+      "permanent": true
+    },
+    {
+      "source": "/posting-rules",
+      "destination": "/terms#posting-rules",
+      "permanent": true
+    },
     {
       "source": "/index.html",
       "destination": "/",

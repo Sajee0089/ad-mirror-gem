@@ -72,9 +72,25 @@ export function articleAuthor(value) {
   return name && !/^[a-z0-9]+(?:-[a-z0-9]+){2,}$/i.test(name) ? name : "";
 }
 
+// Use the saved timestamp for metadata and display the corresponding
+// calendar day in Sri Lanka, even when the server runs in another time zone.
+export function articleTimestamp(value) {
+  if (typeof value !== "string" || !value.trim()) return undefined;
+  const time = Date.parse(value);
+  return Number.isFinite(time) ? new Date(time).toISOString() : undefined;
+}
+
+export function articleDateLabel(timestamp, month = "long") {
+  return new Date(timestamp).toLocaleDateString("en-US", {
+    timeZone: "Asia/Colombo", year: "numeric", month, day: "numeric",
+  });
+}
+
 export function articleSchema(post) {
   const url = SITE_URL + "/blog/" + post.slug;
   const author = articleAuthor(post.author);
+  const published = articleTimestamp(post.created_at);
+  const modified = articleTimestamp(post.updated_at);
   return {
     "@context": "https://schema.org", "@type": "BlogPosting",
     url, headline: post.title, description: excerpt(post.excerpt || post.content, 160),
@@ -82,8 +98,8 @@ export function articleSchema(post) {
     publisher: { "@type": "Organization", "@id": publisher["@id"], name: publisher.name, url: publisher.url },
     ...(author && { author: { "@type": /^Ads SL( Team)?$/i.test(author) ? "Organization" : "Person", name: author } }),
     ...(post.image_url && { image: post.image_url }),
-    ...(post.created_at && { datePublished: post.created_at }),
-    ...(post.updated_at && { dateModified: post.updated_at }),
+    ...(published && { datePublished: published }),
+    ...(modified && published && modified >= published && { dateModified: modified }),
   };
 }
 

@@ -1,4 +1,4 @@
-import { articleBlocks, articleSchema, blogIndex, collectionSchema, directoryInfo, excerpt, relatedLinks, searchTitle } from "../src/lib/searchContent.js";
+import { articleBlocks, articleSchema, articleTimestamp, blogIndex, collectionSchema, directoryInfo, excerpt, relatedLinks, searchTitle } from "../src/lib/searchContent.js";
 import { readFileSync } from "node:fs";
 import { SITE_URL, districts, districtToSlug, categorySlugMap } from "../src/lib/catalog.js";
 import { listingMetadata, formatPrice, locationLabel } from "../src/lib/listing.js";
@@ -6,11 +6,17 @@ import { homeSearch } from "../src/lib/homeSearch.js";
 import { homePageSize } from "../src/lib/publicListings.js";
 import { cityFromSlug, homeDirectory } from "../src/lib/localPages.js";
 import { generateSitemap, validSlug, adParents } from "../scripts/generate-sitemap.mjs";
-import { renderHtml } from "../scripts/render-html.mjs";
+import { renderHtml, renderNotFound } from "../scripts/render-html.mjs";
 
 const categories = new Map(Object.entries(categorySlugMap).map(([name, slug]) => [slug, name]));
 const locations = new Map(districts.map(name => [districtToSlug(name), name]));
 const pageSize = 500;
+
+// Only anonymous public documents may opt in. Browsers still revalidate.
+function cachePublic(res, seconds) {
+  res.setHeader("Cache-Control", "public, max-age=0, must-revalidate");
+  res.setHeader("Vercel-CDN-Cache-Control", "max-age=" + seconds);
+}
 
 // No cookies, account token or privileged key. Use the same project and
 // public access policies as the site, even for signed-in visitors.
@@ -82,10 +88,7 @@ async function homepage(template, res) {
     ]);
     const groups = homeDirectory(inventory?.filter(publicRow) || cards);
     html = renderHtml(template, { ...homeSearch, links, groups, cards });
-    if (cards.length && inventory) {
-      res.setHeader("Cache-Control", "public, max-age=0, must-revalidate");
-      res.setHeader("Vercel-CDN-Cache-Control", "max-age=30");
-    }
+    if (cards.length && inventory) cachePublic(res, 30);
   } catch {
     // A temporary read failure must not strand the interactive homepage.
     // The browser still has both feed paths, the session cache and Retry.
@@ -111,20 +114,24 @@ async function pageFor(route) {
     };
   }
   if (kind === "blog" && slug) {
-    const [post] = await rows("blog_posts", "slug,title,excerpt,content,image_url,author,created_at,updated_at", { slug: "eq." + slug }, true);
+    const [[post], related] = await Promise.all([
+      rows("blog_posts", "slug,title,excerpt,content,image_url,author,created_at,updated_at", { slug: "eq." + slug }, true),
+      suggestions(kind, slug),
+    ]);
     if (!post) return null;
     return {
       path, title: searchTitle(post.title), h1: post.title, article: articleBlocks(post.content), schema: articleSchema(post),
-      related: await suggestions(kind, slug), relatedHeading: "More guides",
+      related, relatedHeading: "More guides", cacheSeconds: 60,
       description: excerpt(post.excerpt || post.content, 160), image: post.image_url,
       links: [["/blogs", "All articles"]],
     };
   }
   if (route === "blogs") {
-    const posts = await rows("blog_posts", "slug,title,excerpt");
+    const posts = (await rows("blog_posts", "slug,title,excerpt,created_at")).filter(p => validSlug(p.slug));
     return {
       path, ...blogIndex, schema: collectionSchema(path, blogIndex, posts, "blog"),
-      links: posts.filter(p => validSlug(p.slug)).map(p => ["/blog/" + p.slug, p.title, excerpt(p.excerpt, 135)]),
+      links: posts.map(p => ["/blog/" + p.slug, p.title, excerpt(p.excerpt, 135), articleTimestamp(p.created_at)]),
+      noIndex: !posts.length, cacheSeconds: 60,
     };
   }
   const district = locations.get(kind === "district" ? slug : kind);
@@ -145,7 +152,7 @@ async function pageFor(route) {
   });
   const info = directoryInfo(category, district, all, city);
   return {
-    ...info, links, empty: !links.length, noIndex: info.noIndex || !links.length,
+    ...info, links, empty: !links.length, noIndex: info.noIndex || !links.length, cacheSeconds: 30,
     schema: collectionSchema(path, info, items, "ad", info.trail),
   };
 }
@@ -163,9 +170,9 @@ export default async function handler(req, res) {
         rows("ads", "slug,status,category,location,city"), rows("blog_posts", "slug"),
       ]);
       res.setHeader("Content-Type", "application/xml; charset=utf-8");
-      res.setHeader("Cache-Control", "public, max-age=0, must-revalidate");
-      res.setHeader("Vercel-CDN-Cache-Control", "max-age=60");
-      return res.status(200).end(generateSitemap(ads, blogs));
+      const xml = generateSitemap(ads, blogs);
+      cachePublic(res, 60);
+      return res.status(200).end(xml);
     }
     template = readFileSync(process.cwd() + "/dist/app.html", "utf8");
     res.setHeader("Content-Type", "text/html; charset=utf-8");
@@ -173,10 +180,12 @@ export default async function handler(req, res) {
     const page = await pageFor(route);
     if (!page) {
       res.setHeader("X-Robots-Tag", "noindex");
-      return res.status(404).end(template);
+      return res.status(404).end(renderNotFound(template));
     }
+    const html = renderHtml(template, page);
     if (page.noIndex || page.empty) res.setHeader("X-Robots-Tag", "noindex, follow");
-    return res.status(200).end(renderHtml(template, page));
+    else if (page.cacheSeconds) cachePublic(res, page.cacheSeconds);
+    return res.status(200).end(html);
   } catch (error) {
     console.error("Public page unavailable", error.message);
     res.setHeader("Retry-After", "60");

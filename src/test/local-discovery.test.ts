@@ -134,3 +134,70 @@ describe("initial homepage", () => {
     expect(initialCards(doc)).toBeNull();
   });
 });
+
+describe("public responses and crawl status", () => {
+  const post = {
+    title: "Sample guide", slug: "guide", content: "Article body", author: "Ads SL Team",
+    created_at: "2026-12-25T21:48:47.288016+00:00", updated_at: "2026-12-27T10:12:00Z",
+  };
+  it("keeps the timestamp, article metadata and visible Sri Lanka date in sync", async () => {
+    request.mockResolvedValueOnce(result([post])).mockRejectedValueOnce(new Error("related links unavailable"));
+    const { code, doc, headers } = await visit("blog/guide");
+    expect(code).toBe(200);
+    const schema = JSON.parse(doc.scripts[0].textContent!);
+    expect(schema["@type"]).toBe("BlogPosting");
+    expect(schema.datePublished).toBe("2026-12-25T21:48:47.288Z");
+    const dates = doc.querySelectorAll("article time");
+    expect(dates[0].getAttribute("datetime")).toBe(schema.datePublished);
+    expect(dates[0].textContent).toBe("December 26, 2026");
+    expect(dates[1].getAttribute("datetime")).toBe(schema.dateModified);
+    expect(doc.querySelector('meta[property="article:published_time"]')?.getAttribute("content")).toBe(schema.datePublished);
+    expect(doc.querySelector('article h1')?.textContent).toBe(post.title);
+    expect(headers["Vercel-CDN-Cache-Control"]).toBe("max-age=60");
+  });
+
+  it("keeps the blog directory a collection and never guesses a date", async () => {
+    request.mockResolvedValue(result([post, { ...post, slug: "old", created_at: "bad date" }]));
+    const { doc, headers } = await visit("blogs");
+    expect(doc.querySelectorAll("time")).toHaveLength(1);
+    expect(doc.querySelector('article,meta[property="article:published_time"]')).toBeNull();
+    expect(JSON.parse(doc.scripts[0].textContent!)["@type"]).toBe("CollectionPage");
+    expect(headers["Vercel-CDN-Cache-Control"]).toBe("max-age=60");
+  });
+
+  it("serves missing ads as real, navigable, uncached 404s and keeps empty categories available", async () => {
+    request.mockResolvedValue(result([]));
+    const missing = await visit("ad/expired");
+    expect(missing.code).toBe(404);
+    expect(missing.doc.title).toContain("Page not found");
+    expect(missing.doc.querySelector("a[href='/']")).toBeTruthy();
+    expect(missing.doc.querySelector('link[rel="canonical"]')).toBeNull();
+    const empty = await visit("kandy/rooms-ads");
+    expect(empty.code).toBe(200);
+    for (const page of [empty, missing]) {
+      expect(page.headers["Cache-Control"]).toBe("no-store");
+      expect(page.headers["Vercel-CDN-Cache-Control"]).toBeUndefined();
+      expect(page.headers["X-Robots-Tag"]).toContain("noindex");
+      expect(page.doc.querySelector('meta[name="robots"]')?.getAttribute("content")).toContain("noindex");
+    }
+  });
+
+  it("caches populated public directories briefly and never stores individual ads or failures", async () => {
+    request.mockResolvedValue(result(ads));
+    const listings = await visit("district/colombo");
+    expect(listings.headers["Vercel-CDN-Cache-Control"]).toBe("max-age=30");
+    expect(listings.headers["Cache-Control"]).toContain("max-age=0");
+    const single = await visit("ad/listing-1");
+    expect(single.code).toBe(200);
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    request.mockRejectedValue(new Error("timeout"));
+    const unavailable = await visit("district/colombo");
+    log.mockRestore();
+    expect(unavailable.code).toBe(503);
+    expect(unavailable.headers["Retry-After"]).toBe("60");
+    for (const page of [single, unavailable]) {
+      expect(page.headers["Cache-Control"]).toBe("no-store");
+      expect(page.headers["Vercel-CDN-Cache-Control"]).toBeUndefined();
+    }
+  });
+});

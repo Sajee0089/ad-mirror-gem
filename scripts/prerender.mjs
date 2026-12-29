@@ -1,6 +1,8 @@
 // Keep the app shell independent of a specific page. Interactive routes
 // use it directly and the public renderer adds per-request metadata.
 import { readFileSync, renameSync, writeFileSync } from "node:fs";
+import { renderToStaticMarkup } from "react-dom/server";
+import { privacyPage, termsPage } from "../src/lib/policies.js";
 import { categorySlugMap, districts, districtToSlug } from "../src/lib/catalog.js";
 import { homeSearch, aboutPage, contactPage } from "../src/lib/homeSearch.js";
 import { homeDirectory } from "../src/lib/localPages.js";
@@ -11,20 +13,8 @@ const STATIC_PAGES = [
   { ...aboutPage, intro: [aboutPage.intro, aboutPage.posting].join("\n\n"),
     relatedHeading: "Get help", related: [["/contact", "Contact support"], ["/blogs", "Read the guides"]] },
   { ...contactPage, links: [["https://wa.me/94789663179", "Chat on WhatsApp"], ["mailto:support@ads-sl.com", "Email support"]] },
-  {
-    path: "/privacy",
-    title: "Privacy Policy | Ads SL",
-    description: "Read the Ads SL privacy policy covering account data, cookies and third-party services.",
-    h1: "Privacy Policy",
-    intro: "This page explains how Ads SL collects, uses and protects your personal information.",
-  },
-  {
-    path: "/terms",
-    title: "Terms of Service | Ads SL",
-    description: "Terms of service governing use of Ads SL, the free classified ads platform for Sri Lanka.",
-    h1: "Terms of Service",
-    intro: "By using Ads SL you agree to these terms which govern posting, viewing and contacting through ads.",
-  },
+  { ...privacyPage, links: [["/about", "About Us"], ["/terms", "Terms of Service"]] },
+  { ...termsPage, links: [["/about", "About Us"], ["/privacy", "Privacy Policy"]] },
 ];
 
 const template = readFileSync("dist/index.html", "utf8");
@@ -49,7 +39,7 @@ for (const page of STATIC_PAGES) {
     ...districts.map(name => [`/district/${districtToSlug(name)}`, name]),
     ["/blogs", "Blog"],
   ] : (page.links || []);
-  const html = renderHtml(template, { ...page, links });
+  const html = renderHtml(template, { ...page, links }, page.body && (() => renderToStaticMarkup(page.body)));
   const file = page.path === "/" ? "index" : page.path.slice(1);
   if (outputs.has(file)) throw new Error("Duplicate public HTML output for " + file);
   outputs.add(file);

@@ -1,5 +1,5 @@
 import { LoadError, usePublicResults } from "@/components/PublicResults";
-import { blogIndex, collectionSchema, newBlogSlug } from "@/lib/searchContent";
+import { articleDateLabel, articleTimestamp, blogIndex, collectionSchema, newBlogSlug } from "@/lib/searchContent";
 import PageSeo from "@/components/PageSeo";
 import Navbar from "@/components/Navbar";
 import { useState, useRef, useEffect } from "react";
@@ -24,6 +24,17 @@ type BlogPost = {
   image_url: string | null;
   created_at: string;
 };
+
+function PostDate({ value }: { value: string }) {
+  const stamp = articleTimestamp(value);
+  if (!stamp) return null;
+  return (
+    <div className="flex items-center gap-2 text-xs text-muted-foreground">
+      <Calendar className="w-3 h-3" />
+      <time dateTime={stamp}>{articleDateLabel(stamp, "short")}</time>
+    </div>
+  );
+}
 
 const Blogs = () => {
   const navigate = useNavigate();
@@ -195,10 +206,7 @@ const Blogs = () => {
                     </div>
                   )}
                   <CardContent className="p-4 space-y-2">
-                    <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                      <Calendar className="w-3 h-3" />
-                      {new Date(blog.created_at).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" })}
-                    </div>
+                    <PostDate value={blog.created_at} />
                     <h3 className="font-semibold text-foreground leading-snug line-clamp-2 group-hover:text-primary transition-colors">
                       {blog.title}
                     </h3>
