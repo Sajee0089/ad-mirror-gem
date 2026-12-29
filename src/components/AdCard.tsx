@@ -38,7 +38,7 @@ const AdCard = ({ ad, onClick, isAdmin, onDelete }: { ad: AdType; onClick?: () =
 
   return (
     <div
-      className={`block bg-card rounded-lg shadow-sm overflow-hidden hover:shadow-md transition-shadow cursor-pointer group relative ${ad.verified_member ? 'border-2 border-primary' : 'border border-border'}`}
+      className={`grid bg-card rounded-lg shadow-sm overflow-hidden hover:shadow-md transition-shadow cursor-pointer group relative ${ad.verified_member ? 'border-2 border-primary' : 'border border-border'}`}
     >
       <Link
         to={href}
@@ -60,7 +60,7 @@ const AdCard = ({ ad, onClick, isAdmin, onDelete }: { ad: AdType; onClick?: () =
           <Trash2 className="w-3.5 h-3.5" />
         </button>
       )}
-      <div className="flow-root [container-type:inline-size]">
+      <div className="ad-card-body">
         <div className="float-left w-[clamp(6rem,100%_-_14.5rem,8rem)] h-36 sm:w-36 sm:h-40 md:w-44 md:h-44 overflow-hidden bg-muted relative">
           {ad.verified_member && (
             <div className="absolute top-0 left-0 right-0 pointer-events-none bg-primary text-primary-foreground text-[8px] sm:text-[9px] font-bold text-center py-0.5 tracking-wide">
@@ -74,7 +74,7 @@ const AdCard = ({ ad, onClick, isAdmin, onDelete }: { ad: AdType; onClick?: () =
             loading="lazy"
           />
         </div>
-        <div className="flow-root px-2 pt-2 sm:px-3 sm:pt-3 relative">
+        <div className="ad-card-copy flow-root px-2 pt-2 sm:px-3 sm:pt-3 relative">
           <div className="flex items-center gap-1 sm:gap-2 mb-1 flex-wrap">
             {ad.cashback && (
               <span className="text-[9px] sm:text-[10px] font-semibold px-1.5 sm:px-2 py-0.5 rounded bg-badge-cashback text-primary-foreground">
@@ -94,24 +94,24 @@ const AdCard = ({ ad, onClick, isAdmin, onDelete }: { ad: AdType; onClick?: () =
             {ad.description}
           </p>
         </div>
-        {/* Keep the entire row together. If even a shortened district cannot
-            fit next to the thumbnail, the row can use the full card width. */}
         <div className="ad-card-meta">
           {ad.location && (
-            <span className="grid grid-cols-[auto_minmax(2em,max-content)] items-center gap-0.5" title={locationLabel(ad)}>
-              <span className="flex items-center gap-0.5">
-                <MapPin aria-hidden="true" className="w-3 h-3 shrink-0" />
-                {city && `${city}, `}
+            <span className="flex items-center gap-0.5 leading-[1.2]" title={locationLabel(ad)}>
+              <MapPin aria-hidden="true" className="w-3 h-3 shrink-0" />
+              <span className="grid">
+                <span className="font-medium only:min-w-[2em] only:truncate">{city || ad.location}</span>
+                {city && <span className="truncate">{ad.location}</span>}
               </span>
-              <span className="truncate">{ad.location}</span>
             </span>
           )}
-          {ad.dbId && <AdLikeButton adId={ad.dbId} count={Number(ad.likes) || 0} compact />}
-          <span className="flex shrink-0 items-center gap-1">
-            <Eye className="w-3 h-3" />
-            {formatCount(ad.views)}
+          <span className="ml-auto flex shrink-0 items-center gap-[inherit]">
+            {ad.dbId && <AdLikeButton adId={ad.dbId} count={Number(ad.likes) || 0} compact />}
+            <span className="flex items-center gap-1">
+              <Eye className="w-3 h-3" />
+              {formatCount(ad.views)}
+            </span>
+            <span>{ad.timeAgo}</span>
           </span>
-          <span className="ml-auto shrink-0">{ad.timeAgo}</span>
         </div>
       </div>
     </div>

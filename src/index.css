@@ -92,18 +92,30 @@
   }
 }
 
-/* A card in a two-column grid can be narrower than a card on a phone. */
 @layer components {
-  .ad-card-meta {
-    @apply flex min-w-min items-center gap-1 whitespace-nowrap p-2 text-[10px] text-muted-foreground;
+  .ad-card-body {
+    @apply flow-root;
+    container-type: inline-size;
+    --meta-height: 2rem;
   }
 
+  /* Use spare height above the footer without limiting the description. */
+  .ad-card-copy {
+    min-height: calc(100% - var(--meta-height));
+  }
+
+  .ad-card-meta {
+    @apply flex min-w-min items-center gap-1.5 whitespace-nowrap px-2 text-[10px] text-muted-foreground;
+    min-height: var(--meta-height);
+  }
+
+  /* A card in a two-column grid can be narrower than a card on a phone. */
   @container (max-width: 310px) {
-    .ad-card-meta { @apply px-1 text-[9px]; }
+    .ad-card-meta { @apply gap-1 px-1 text-[9px]; }
   }
 
   @container (min-width: 400px) {
-    .ad-card-meta { @apply gap-1.5 p-3 text-[11px]; }
+    .ad-card-meta { @apply gap-2 px-3 text-[11px]; }
   }
 }
 
