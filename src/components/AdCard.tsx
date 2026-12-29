@@ -34,6 +34,7 @@ const badgeStyles: Record<string, string> = {
 
 const AdCard = ({ ad, onClick, isAdmin, onDelete }: { ad: AdType; onClick?: () => void; isAdmin?: boolean; onDelete?: (ad: AdType) => void }) => {
   const href = ad.slug ? getAdUrl(ad.slug) : "#";
+  const city = ad.city && ad.city !== ad.location ? ad.city : null;
 
   return (
     <div
@@ -59,8 +60,8 @@ const AdCard = ({ ad, onClick, isAdmin, onDelete }: { ad: AdType; onClick?: () =
           <Trash2 className="w-3.5 h-3.5" />
         </button>
       )}
-      <div className="flex">
-        <div className="w-32 h-36 sm:w-36 sm:h-40 md:w-44 md:h-44 shrink-0 overflow-hidden bg-muted relative">
+      <div className="flow-root [container-type:inline-size]">
+        <div className="float-left w-[clamp(6rem,100%_-_14.5rem,8rem)] h-36 sm:w-36 sm:h-40 md:w-44 md:h-44 overflow-hidden bg-muted relative">
           {ad.verified_member && (
             <div className="absolute top-0 left-0 right-0 pointer-events-none bg-primary text-primary-foreground text-[8px] sm:text-[9px] font-bold text-center py-0.5 tracking-wide">
               ✅ Verified Member
@@ -73,7 +74,7 @@ const AdCard = ({ ad, onClick, isAdmin, onDelete }: { ad: AdType; onClick?: () =
             loading="lazy"
           />
         </div>
-        <div className="flex-1 p-2 sm:p-3 relative min-w-0">
+        <div className="flow-root px-2 pt-2 sm:px-3 sm:pt-3 relative">
           <div className="flex items-center gap-1 sm:gap-2 mb-1 flex-wrap">
             {ad.cashback && (
               <span className="text-[9px] sm:text-[10px] font-semibold px-1.5 sm:px-2 py-0.5 rounded bg-badge-cashback text-primary-foreground">
@@ -89,25 +90,28 @@ const AdCard = ({ ad, onClick, isAdmin, onDelete }: { ad: AdType; onClick?: () =
           <h2 className="font-semibold text-sm sm:text-base leading-snug line-clamp-2 mb-1 sm:mb-1.5 pr-12 sm:pr-16">
             {ad.title}
           </h2>
-          <p className="text-xs sm:text-sm text-muted-foreground line-clamp-3 mb-2 sm:mb-3">
+          <p className="text-xs sm:text-sm text-muted-foreground line-clamp-3">
             {ad.description}
           </p>
-          <div className="flex flex-wrap items-center justify-between gap-y-1 text-[10px] sm:text-[11px] text-muted-foreground mt-auto">
-            <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-              {ad.location && (
-                <span className="flex items-center gap-0.5">
-                  <MapPin className="w-3 h-3" />
-                  {locationLabel(ad)}
-                </span>
-              )}
-              {ad.dbId && <AdLikeButton adId={ad.dbId} count={Number(ad.likes) || 0} compact />}
-              <span className="flex items-center gap-1">
-                <Eye className="w-3 h-3" />
-                {formatCount(ad.views)}
+        </div>
+        {/* Keep the entire row together. If even a shortened district cannot
+            fit next to the thumbnail, the row can use the full card width. */}
+        <div className="ad-card-meta">
+          {ad.location && (
+            <span className="grid grid-cols-[auto_minmax(2em,max-content)] items-center gap-0.5" title={locationLabel(ad)}>
+              <span className="flex items-center gap-0.5">
+                <MapPin aria-hidden="true" className="w-3 h-3 shrink-0" />
+                {city && `${city}, `}
               </span>
-            </div>
-            <span>{ad.timeAgo}</span>
-          </div>
+              <span className="truncate">{ad.location}</span>
+            </span>
+          )}
+          {ad.dbId && <AdLikeButton adId={ad.dbId} count={Number(ad.likes) || 0} compact />}
+          <span className="flex shrink-0 items-center gap-1">
+            <Eye className="w-3 h-3" />
+            {formatCount(ad.views)}
+          </span>
+          <span className="ml-auto shrink-0">{ad.timeAgo}</span>
         </div>
       </div>
     </div>

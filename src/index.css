@@ -92,6 +92,21 @@
   }
 }
 
+/* A card in a two-column grid can be narrower than a card on a phone. */
+@layer components {
+  .ad-card-meta {
+    @apply flex min-w-min items-center gap-1 whitespace-nowrap p-2 text-[10px] text-muted-foreground;
+  }
+
+  @container (max-width: 310px) {
+    .ad-card-meta { @apply px-1 text-[9px]; }
+  }
+
+  @container (min-width: 400px) {
+    .ad-card-meta { @apply gap-1.5 p-3 text-[11px]; }
+  }
+}
+
 @layer utilities {
   .hero-gradient {
     background: var(--hero-gradient);

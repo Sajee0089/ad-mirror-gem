@@ -4,7 +4,7 @@ import RelatedLinks from "@/components/RelatedLinks";
 import { formatPrice, listingMetadata } from "@/lib/listing";
 import { districts } from "@/data/districts";
 import { useParams, Link } from "react-router-dom";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import { Helmet } from "react-helmet-async";
 import { supabase } from "@/integrations/supabase/client";
 import Navbar from "@/components/Navbar";
@@ -37,6 +37,12 @@ const AdPage = () => {
   const [selectedImageIndex, setSelectedImageIndex] = useState(0);
   const [isFavorited, setIsFavorited] = useState(false);
   const [viewCount, setViewCount] = useState(0);
+
+  // Start each visit at the top before painting, even for a cached ad.
+  // Loading, likes and image selection must never interrupt reading.
+  useLayoutEffect(() => {
+    window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+  }, [slug]);
 
   useEffect(() => {
     setSelectedImageIndex(0);

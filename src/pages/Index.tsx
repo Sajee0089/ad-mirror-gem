@@ -157,7 +157,8 @@ const Index = () => {
     }
   }, [selectedCategory, selectedDistrict, selectedCity, searchQuery]);
 
-  useEffect(() => {
+  // Save before the next route resets the scroll position or removes the list.
+  useLayoutEffect(() => {
     const handleSave = () => {
       try { sessionStorage.setItem("indexScrollY", String(window.scrollY)); } catch { /* Optional */ }
     };
