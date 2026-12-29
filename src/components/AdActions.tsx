@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Heart, Share2 } from "lucide-react";
 import { toast } from "sonner";
 import type { DbAd } from "@/lib/adCards";
-import { internationalDigits } from "@/lib/contactPhone";
+import { parsePrice } from "@/lib/listing";
 import AdLikeButton, { AdLikeCount } from "./AdLikeButton";
 import AdContactButtons from "./AdContactButtons";
 
@@ -23,8 +23,7 @@ const rupees = new Intl.NumberFormat("en-US", {
 export default function AdActions({ ad, url, saved, onSave }: Props) {
   const [saving, setSaving] = useState(false);
   const [showLink, setShowLink] = useState(false);
-  const price = ad.price_lkr;
-  const hasPrice = price != null && Number.isFinite(price) && price > 0;
+  const price = parsePrice(String(ad.price_lkr ?? ""));
 
   async function save() {
     if (saving) return;
@@ -90,14 +89,10 @@ export default function AdActions({ ad, url, saved, onSave }: Props) {
           />
         </label>
       )}
-      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-3">
-        {hasPrice ? (
-          <p className="text-xl sm:text-2xl font-bold tracking-tight text-primary dark:text-rose-400">
+      <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1 py-3">
+        {price !== null && (
+          <p className="mr-auto text-xl sm:text-2xl font-bold tracking-tight text-primary dark:text-rose-400">
             Rs. {rupees.format(price)}
-          </p>
-        ) : (
-          <p className="font-semibold">
-            {ad.contact_phone && internationalDigits(ad.contact_phone) ? "Ask for price" : "Price not listed"}
           </p>
         )}
         <AdLikeCount adId={ad.id} count={ad.favorite_count || 0} />

@@ -37,7 +37,10 @@ it("puts the same publisher links above and below the description, with one acti
   for (const [name, href] of [["Call", "tel:+94771234567"], ["WhatsApp", "https://wa.me/94771234567"]]) {
     const links = screen.getAllByRole("link", { name: new RegExp("^" + name) });
     expect(links).toHaveLength(2);
-    for (const link of links) expect(link).toHaveAttribute("href", href);
+    for (const link of links) {
+      expect(link).toHaveAttribute("href", href);
+      expect(link).toHaveClass("bg-background");
+    }
     expect(links[0].compareDocumentPosition(description)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     expect(links[1].compareDocumentPosition(description)).toBe(Node.DOCUMENT_POSITION_PRECEDING);
   }
@@ -58,12 +61,19 @@ it("shows the current ad's price and routes both links to its own number", () =>
   expect(screen.getByRole("link", { name: /WhatsApp/ })).toHaveAttribute("href", "https://wa.me/94717654321");
 });
 
+it.each([0.01, 6000, 1250.5, 999999999.99])("shows the submitted price %s even without a phone", price => {
+  render(<AdActions {...props} ad={{ ...ad, price_lkr: price, contact_phone: null }} />);
+  const amount = price.toLocaleString("en-US", { minimumFractionDigits: 2 });
+  expect(screen.getByText("Rs. " + amount)).toBeVisible();
+  expect(screen.queryByText(/Ask for price/i)).toBeNull();
+});
+
 it("does not invent prices or call targets for legacy ads", () => {
   const view = render(<AdActions {...props} ad={{ ...ad, price_lkr: null, contact_phone: null }} />);
-  expect(screen.getByText("Price not listed")).toBeVisible();
+  expect(screen.queryByText(/price|Rs\./i)).toBeNull();
   expect(screen.queryAllByRole("link")).toHaveLength(0);
   view.rerender(<AdActions {...props} ad={{ ...ad, price_lkr: null }} />);
-  expect(screen.getByText("Ask for price")).toBeVisible();
+  expect(screen.queryByText(/price|Rs\./i)).toBeNull();
   expect(screen.getAllByRole("link")).toHaveLength(2);
   view.rerender(<AdActions {...props} ad={{ ...ad, contact_phone: "077" }} />);
   expect(screen.queryAllByRole("link")).toHaveLength(0);
