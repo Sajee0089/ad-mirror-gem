@@ -11,7 +11,7 @@ export default function AdContactButtons({ phone, detailed = false }: { phone: s
   const call = `tel:+${digits}`;
   const whatsapp = `https://wa.me/${digits}`;
   if (detailed) {
-    const link = "flex min-h-11 items-center justify-center gap-2 rounded-lg border bg-background px-2 py-2 text-sm sm:text-base font-semibold tabular-nums hover:underline underline-offset-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current";
+    const link = "flex min-h-11 items-center justify-center gap-2 rounded-lg border bg-background px-2 py-2 text-sm sm:text-base font-semibold tabular-nums no-underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current";
     return (
       <div className="grid gap-2">
         <a href={call} className={`${link} border-primary text-primary dark:text-rose-400`}>
