@@ -1,4 +1,5 @@
 import { reportLinks, safety } from "../src/lib/adDiscovery.js";
+import { adCopyrightYear, adFooter, adQuestions } from "../src/lib/adFooter.js";
 import { languages, alternatives } from "../src/lib/homeSearch.js";
 import { SITE_URL } from "../src/lib/catalog.js";
 import { articleDateLabel } from "../src/lib/searchContent.js";
@@ -22,18 +23,48 @@ function timeTag(stamp, month = "long") {
   return `<time datetime="${escape(stamp)}">${escape(articleDateLabel(stamp, month))}</time>`;
 }
 
-function safetyNotice(slug) {
+const anchors = entries => entries.map(([href, label, lang]) =>
+  `<a href="${escape(href)}"${lang ? ' lang="' + escape(lang) + '"' : ""}>${escape(label)}</a>`).join("");
+
+function listingHelp(slug, browse) {
   const links = reportLinks(slug).map(([href, label]) =>
     `<a rel="nofollow noreferrer" href="${escape(href)}">${escape(label)}</a>`).join(" · ");
-  return `<section data-nosnippet><h2>${escape(safety.heading)}</h2>
-    <p>${escape(safety.en)}</p><p lang="si">${escape(safety.si)}</p>
+  return `<section id="ad-faq" data-nosnippet><h2>Frequently Asked Questions</h2>
+    ${adQuestions.map(([q, a]) => `<details><summary>${escape(q)}</summary><p>${escape(a)}</p></details>`).join("")}
+  </section>
+  <section id="ad-safety" class="ad-safety" data-nosnippet><h2>${escape(safety.heading)}</h2>
+    ${safety.paragraphs.map(([lang, text]) => `<p lang="${escape(lang)}">${escape(text)}</p>`).join("")}
     <details><summary>${escape(safety.report)}</summary><p>${escape(safety.help)}</p>${links}</details>
-  </section>`;
+  </section>
+  <nav aria-label="Browse more ads" class="ad-browse"><h2>Browse more ads</h2>
+    <div class="ad-browse-options">${anchors(browse.primary)}</div>
+    ${browse.nearby.length ? `<div class="ad-browse-local">${anchors(browse.nearby)}</div>` : ""}
+  </nav>`;
+}
+
+function listingFooter() {
+  const contact = adFooter.contact.map(([href, label, value]) =>
+    `<a href="${escape(href)}">${escape(label)} <strong>${escape(value)}</strong></a>`).join("");
+  const menus = adFooter.menus.map(({ title, links }) =>
+    `<nav aria-label="${escape(title)}"><h2>${escape(title)}</h2>${anchors(links)}</nav>`).join("");
+  return `<footer class="ad-footer"><div class="ad-footer-inner" data-nosnippet>
+    <div class="ad-footer-sections">
+      <section><h2>About Ads SL</h2><p>${escape(adFooter.about)}</p>
+        <nav aria-label="Browse Ads SL" class="ad-footer-featured">${anchors(adFooter.highlights)}</nav>
+      </section>
+      <section><h2>Contact Ads SL</h2><address>${contact}</address></section>
+      ${menus}
+    </div>
+    <div class="ad-footer-end">
+      <p>© ${adCopyrightYear()} <strong>Ads SL</strong>. All rights reserved.</p>
+      <p>Find us on Google <a href="${escape(adFooter.google)}" rel="nofollow noopener noreferrer" target="_blank">Ads SL</a></p>
+    </div>
+  </div></footer>`;
 }
 
 // Helmet takes ownership of the marked elements once React loads, including
 // when navigating between a listing and a category without a full page load.
-export function renderHtml(template, { path, title, description, image = null, h1, byline = null, intro = null, price = null, links = [], schema = null, empty = undefined, noIndex = false, article = null, related = [], relatedHeading = "", groups = [], cards = [], adSlug = null, discovery = null, lang = "en", sections = [], latest, more, help, note, guide = null }, renderStaticBody = null) {
+export function renderHtml(template, { path, title, description, image = null, h1, byline = null, intro = null, price = null, links = [], schema = null, empty = undefined, noIndex = false, article = null, related = [], relatedHeading = "", groups = [], cards = [], adSlug = null, discovery = null, browse = null, lang = "en", sections = [], latest, more, help, note, guide = null }, renderStaticBody = null) {
   const url = SITE_URL + path;
   const photo = /^https:\/\//i.test(image ?? "") ? image : SITE_URL + "/logo.png";
   const meta = (name, content) =>
@@ -92,7 +123,6 @@ export function renderHtml(template, { path, title, description, image = null, h
     ${price ? `<p><strong>Price ${escape(price)}</strong></p>` : ""}
     ${renderStaticBody ? renderStaticBody() : content}
     ${article ? "</article>" : ""}
-    ${adSlug ? safetyNotice(adSlug) + "<h2>Browse more</h2>" : ""}
     ${latest ? `<h2>${escape(latest)}</h2><p>${escape(note)}</p>` : ""}
     ${links.length ? `<ul${path === "/" ? ' aria-label="Latest ads"' : ""}>${list(links)}</ul>` : ""}
     ${navigation}
@@ -100,9 +130,9 @@ export function renderHtml(template, { path, title, description, image = null, h
     ${sections.map(([heading, text]) => `<section><h2>${escape(heading)}</h2><p>${escape(text)}</p></section>`).join("")}
     ${help ? `<a href="/contact">${escape(help)}</a> · ` : ""}
     ${related.length ? `<section><h2>${escape(relatedHeading)}</h2><ul>${list(related)}</ul></section>` : ""}
-    ${schema?.["@type"] === "ItemPage" || empty !== undefined ? footer : ""}
-    ${path !== "/" ? `<a href="/">${escape(more || (adSlug ? "Browse all SL ads" : "Browse all ads"))}</a>` : ""}
-  </main>${seed}${localSeed}`;
+    ${adSlug ? listingHelp(adSlug, browse) : empty !== undefined ? footer : ""}
+    ${path !== "/" && !adSlug ? `<a href="/">${escape(more || "Browse all ads")}</a>` : ""}
+  </main>${adSlug ? listingFooter() : ""}${seed}${localSeed}`;
   return template
     .replace('<html lang="en">', `<html lang="${escape(lang)}">`)
     .replace(/<title>.*?<\/title>/, () => `<title>${escape(title)}</title>`)

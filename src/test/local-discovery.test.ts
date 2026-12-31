@@ -252,6 +252,17 @@ describe("public discovery across page types", () => {
     expect(doc.querySelectorAll('a[href^="/ad/"]')).toHaveLength(3);
     expect(doc.querySelector('a[href="/ad/listing-1"]')).toBeNull();
     expect(doc.querySelector('[data-nosnippet] details a[href^="mailto:"]')).toBeTruthy();
+    expect(doc.querySelectorAll('#ad-safety[data-nosnippet] [lang="si"]')).toHaveLength(2);
+    expect(doc.querySelector('#ad-safety + nav a[href="/rooms-ads"]')?.textContent).toBe("More Rooms");
+    expect(doc.querySelector('#ad-safety + nav a[href="/"]')?.textContent).toBe("All Ads");
+    expect(doc.querySelectorAll("footer")).toHaveLength(1);
+    expect(doc.querySelector("main + footer [data-nosnippet]")?.textContent).toContain("About Ads SL");
+    expect(doc.querySelector('footer a[href="mailto:support@ads-sl.com"]')).toBeTruthy();
+    expect(doc.querySelector('footer a[href="https://wa.me/94789663179"]')).toBeTruthy();
+    for (const link of doc.querySelectorAll('footer a[href^="#"]')) {
+      expect(doc.querySelector(link.getAttribute("href")!)).toBeTruthy();
+    }
+    expect(doc.querySelector("h1")?.closest("[data-nosnippet]")).toBeNull();
     expect(JSON.parse(doc.getElementById("ad-discovery")!.textContent!).matches).toHaveLength(3);
     expect(body).not.toContain("not in preview");
   });
@@ -262,7 +273,9 @@ describe("public discovery across page types", () => {
     const { code, doc } = await visit("ad/listing-1");
     expect(code).toBe(200);
     expect(doc.querySelector("h1")?.textContent).toBe("Listing 1");
-    expect(doc.querySelector("summary")?.textContent).toBe("Report this ad");
+    expect(doc.querySelector("#ad-safety summary")?.textContent).toBe("Report this ad");
+    expect(doc.querySelector('.ad-browse-options a[href="/district/colombo"]')).toBeTruthy();
+    expect(doc.querySelector('.ad-browse-options a[href="' + cityPath + '"]')).toBeNull();
     expect(doc.querySelector("#ad-discovery")).toBeNull();
   });
 });

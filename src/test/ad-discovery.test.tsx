@@ -3,7 +3,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { selectMatches } from "../../scripts/related-ads.mjs";
-import { adParents } from "../lib/adDiscovery";
+import { adBrowseLinks, adParents } from "../lib/adDiscovery";
 import AdDiscovery from "@/components/AdDiscovery";
 import { readDiscovery } from "@/lib/discoverySeed";
 
@@ -50,6 +50,17 @@ it("does not create empty, duplicate, or invented town routes", () => {
   expect(selectMatches(online,[...items,{...online, slug: "web"}]).matches[0].slug).toBe("web");
 });
 
+it("offers the nearest eligible location and keeps every directory reachable", () => {
+  const { primary, nearby } = adBrowseLinks(source, path);
+  expect(primary).toEqual([["/rooms-ads", "More Rooms"], [path, "Ads in Nugegoda"], ["/", "All Ads"]]);
+  expect(nearby).toEqual([["/colombo/rooms-ads", "Rooms in Colombo"], ["/district/colombo", "All ads in Colombo"]]);
+  const fallback = adBrowseLinks(source, "/district/colombo/other");
+  expect(fallback.primary[1]).toEqual(["/district/colombo", "Ads in Colombo"]);
+  expect(fallback.nearby).toHaveLength(1);
+  expect(adBrowseLinks({ ...source, location: "Online" }, path).primary).toEqual([primary[0], primary[2]]);
+  expect(adBrowseLinks({ category: "Other", location: "" }).primary).toEqual([["/", "All Ads"]]);
+});
+
 it("uses the initial page data once and drafts reports to support with only the canonical ad link", async () => {
   const fetch = vi.fn();
   vi.stubGlobal("fetch", fetch);
@@ -71,7 +82,11 @@ it("uses the initial page data once and drafts reports to support with only the 
   expect(screen.getByRole("link",{name:"Ads in Nugegoda"})).toHaveAttribute("href",path);
   expect(screen.getByRole("link",{name:/Near the park/})).toHaveAttribute("href","/ad/nearby");
   expect(fetch).not.toHaveBeenCalled();
-  expect(view.container.querySelector('[data-nosnippet] [lang="si"]')).toHaveTextContent("OTP");
+  const safety = view.container.querySelector('#ad-safety[data-nosnippet]')!;
+  expect(Array.from(safety.querySelectorAll("p[lang]"), p => p.getAttribute("lang"))).toEqual(["si", "en", "si", "en"]);
+  expect(safety.querySelectorAll('p[lang="si"]')[1]).toHaveTextContent("OTP");
+  expect(safety.nextElementSibling).toHaveAttribute("aria-label", "Browse more ads");
+  expect(screen.getByRole("link", {name:"More Rooms"})).toHaveAttribute("href", "/rooms-ads");
   fireEvent.click(screen.getByText("Report this ad"));
   const wa = new URL(screen.getByRole("link",{name:"Report via WhatsApp"}).getAttribute("href")!);
   const email = new URL(screen.getByRole("link",{name:"Report by email"}).getAttribute("href")!);

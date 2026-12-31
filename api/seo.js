@@ -8,7 +8,7 @@ import { localizedHome } from "../src/lib/languages.js";
 import { homePageSize, browseFields } from "../src/lib/publicListings.js";
 import { cityFromSlug, homeDirectory } from "../src/lib/localPages.js";
 import { generateSitemap, validSlug } from "../scripts/generate-sitemap.mjs";
-import { adParents } from "../src/lib/adDiscovery.js";
+import { adBrowseLinks } from "../src/lib/adDiscovery.js";
 import { guideDestinations } from "../src/lib/guides.js";
 import { discoveryFor, inventory } from "../scripts/related-ads.mjs";
 import { renderHtml, renderNotFound } from "../scripts/render-html.mjs";
@@ -145,7 +145,7 @@ async function pageFor(route) {
     const metadata = listingMetadata(ad, SITE_URL + path);
     return {
       path, ...metadata, h1: ad.title, byline: ad.city && locationLabel(ad), intro: ad.description, schema: metadata.page,
-      price: formatPrice(ad.price_lkr), links: [...adParents(ad, discovery?.townPath), ["/blogs", "Ad guides"]],
+      price: formatPrice(ad.price_lkr), browse: adBrowseLinks(ad, discovery?.townPath),
       adSlug: slug, discovery,
       related: discovery?.matches.map(item => ["/ad/" + item.slug, item.title, [item.place, item.price].filter(Boolean).join(" · ")]) ?? [],
       relatedHeading: "Similar ads",

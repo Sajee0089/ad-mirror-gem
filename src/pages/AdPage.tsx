@@ -1,5 +1,6 @@
 import type { DbAd } from "@/lib/adCards";
 import { usePublicResults, LoadError } from "@/components/PublicResults";
+import AdFooter from "@/components/AdFooter";
 import AdDiscovery from "@/components/AdDiscovery";
 import { readDiscovery } from "@/lib/discoverySeed";
 import { listingMetadata } from "@/lib/listing";
@@ -49,6 +50,14 @@ const AdPage = () => {
   useLayoutEffect(() => {
     window.scrollTo({ top: 0, left: 0, behavior: "instant" });
   }, [slug]);
+
+  // A direct link to a help section may arrive before the ad has loaded.
+  useLayoutEffect(() => {
+    const { hash } = window.location;
+    if (adId && (hash === "#ad-safety" || hash === "#ad-faq")) {
+      document.getElementById(hash.slice(1))?.scrollIntoView();
+    }
+  }, [adId]);
 
   useEffect(() => {
     setSelectedImageIndex(0);
@@ -243,61 +252,8 @@ const AdPage = () => {
         )}
 
         {ad.slug && <AdDiscovery key={"discovery-" + ad.slug} ad={ad} seed={discovery} />}
-
-        <section className="border-t border-border pt-6 mb-8">
-          <h2 className="font-semibold text-lg text-foreground mb-4">Frequently Asked Questions</h2>
-          <div className="space-y-3">
-            <details className="border rounded p-4 cursor-pointer group">
-              <summary className="font-medium text-foreground group-open:text-primary">
-                How do I contact this seller?
-              </summary>
-              <p className="text-sm text-muted-foreground mt-2 leading-relaxed">
-                Use the WhatsApp or phone button above to reach the seller directly. Always verify details before making any payments or arrangements.
-              </p>
-            </details>
-
-            <details className="border rounded p-4 cursor-pointer group">
-              <summary className="font-medium text-foreground group-open:text-primary">
-                Is this ad verified on Ads SL?
-              </summary>
-              <p className="text-sm text-muted-foreground mt-2 leading-relaxed">
-                A Verified Member badge refers to the advertiser. Always confirm the details of the individual listing.
-              </p>
-            </details>
-
-            <details className="border rounded p-4 cursor-pointer group">
-              <summary className="font-medium text-foreground group-open:text-primary">
-                How safe is buying/selling on Ads SL?
-              </summary>
-              <p className="text-sm text-muted-foreground mt-2 leading-relaxed">
-                Meet in a public place. Never share banking codes or send a deposit under pressure. Report suspicious activity to Ads SL support.
-              </p>
-            </details>
-
-            <details className="border rounded p-4 cursor-pointer group">
-              <summary className="font-medium text-foreground group-open:text-primary">
-                Can I report this ad?
-              </summary>
-              <p className="text-sm text-muted-foreground mt-2 leading-relaxed">
-                Choose “Report this ad” under Safety tips. Explain the issue in the draft, then send it to <Link to="/contact" className="underline">Ads SL support</Link>. Never include passwords or banking details.
-              </p>
-            </details>
-          </div>
-        </section>
-
-        {/* SEO Footer */}
-        <footer className="mt-8 border-t border-border pt-6 pb-4 text-muted-foreground text-xs space-y-2">
-          <div className="flex flex-wrap gap-2 mt-4">
-            <Link to="/about" className="hover:text-primary">About Us</Link>
-            <span>•</span>
-            <Link to="/privacy" className="hover:text-primary">Privacy Policy</Link>
-            <span>•</span>
-            <Link to="/terms" className="hover:text-primary">Terms of Service</Link>
-            <span>•</span>
-            <Link to="/contact" className="hover:text-primary">Contact Support</Link>
-          </div>
-        </footer>
       </div>
+      {ad.slug && <AdFooter />}
     </div>
   );
 };

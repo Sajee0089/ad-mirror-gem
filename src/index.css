@@ -136,3 +136,39 @@
 .public-preview nav ul { @apply flex flex-wrap gap-2 space-y-0; }
 .public-preview nav li { @apply px-3 py-2 text-sm; }
 .public-preview footer { @apply text-sm mt-5 mb-2; }
+
+/* These sections appear in both the initial HTML and the interactive ad. */
+.public-preview #ad-faq { @apply mb-6; }
+.public-preview #ad-faq summary { @apply cursor-pointer py-2 font-medium; }
+.ad-safety {
+  @apply scroll-mt-24 rounded-lg border border-blue-300 bg-blue-50 px-3.5 pt-3.5 pb-1 text-sm font-medium leading-relaxed text-blue-700 dark:border-blue-800 dark:bg-blue-950/60 dark:text-blue-200;
+}
+.ad-safety h2 { @apply m-0 text-base font-semibold; }
+.ad-safety > p { @apply mt-2.5; }
+.ad-safety [lang="si"] { @apply leading-6; }
+.ad-safety details { @apply mt-3 border-t border-blue-200 dark:border-blue-800; }
+.ad-safety summary { @apply min-h-11 cursor-pointer font-semibold; }
+.ad-safety details[open] { @apply pb-3; }
+.ad-browse { @apply mt-6 rounded-lg border border-gray-200 bg-gray-50 p-4 dark:border-border dark:bg-muted; }
+.ad-browse h2 { @apply mt-0 mb-3 text-sm font-semibold uppercase tracking-wide text-gray-600 dark:text-gray-300; }
+.ad-browse-options { @apply flex flex-wrap gap-2; }
+.ad-browse-options a {
+  @apply inline-flex min-h-10 max-w-full items-center gap-1.5 rounded-full border border-gray-200 bg-white px-3 py-2 text-sm font-semibold text-gray-700 no-underline hover:border-primary hover:text-primary dark:border-border dark:bg-card dark:text-foreground;
+}
+.ad-browse-local { @apply mt-3 flex flex-wrap gap-x-4 border-t pt-2 text-sm text-muted-foreground; }
+.ad-browse-local a { @apply inline-flex min-h-8 items-center underline-offset-4 hover:underline; }
+
+.ad-footer { @apply bg-gray-900 text-sm text-gray-200; }
+.ad-footer-inner { @apply mx-auto max-w-6xl px-4 py-7 sm:px-6 sm:py-9; }
+.ad-footer-sections { @apply grid gap-6 sm:grid-cols-2 lg:grid-cols-[1.6fr_1.35fr_1fr_1fr] lg:gap-8; }
+.ad-footer h2 { @apply mb-2 text-base font-semibold text-red-400; }
+.ad-footer section p { @apply text-[15px] leading-relaxed text-gray-100; }
+.ad-footer a { @apply hover:text-white hover:underline underline-offset-4; }
+.ad-footer nav a { @apply flex min-h-9 w-fit items-center; }
+.ad-footer-featured { @apply mt-2.5 flex flex-wrap gap-x-3 text-[13px] font-semibold text-red-300 min-[360px]:gap-x-4 min-[360px]:text-sm; }
+.ad-footer address { @apply not-italic; }
+.ad-footer address a { @apply flex min-h-10 w-fit flex-wrap items-center gap-x-2 py-1; }
+.ad-footer address strong { @apply font-semibold text-white; }
+.ad-footer-end { @apply mt-6 space-y-2 border-t border-gray-700 pt-5 text-center leading-6; }
+.ad-footer-end strong, .ad-footer-end a { @apply font-semibold text-red-400; }
+.ad-footer-end a { @apply ml-1 inline-block underline underline-offset-4; }
