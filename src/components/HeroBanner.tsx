@@ -29,7 +29,7 @@ const HeroBanner = () => {
         Lanka Ads by NO.1 Ads Agent
       </p>
       <p className="text-lg font-semibold text-primary-foreground/90 mb-0.5">
-        The #1 Lanka Add Platform
+        The #1 Lanka Ads Platform
       </p>
       <p className="text-sm text-primary-foreground/95 mb-3">
         for Personal Ads in Sri Lanka
