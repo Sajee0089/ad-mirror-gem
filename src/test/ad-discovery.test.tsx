@@ -46,7 +46,7 @@ it("does not create empty, duplicate, or invented town routes", () => {
   expect(selectMatches(source, [source]).matches).toEqual([]);
   expect(adParents(source, "/district/colombo/fake").flat()).not.toContain("/district/colombo/fake");
   const online = {...source, location: "Online", city: null};
-  expect(adParents(online, path)).toEqual([["/rooms-ads", "All Rooms ads"]]);
+  expect(adParents(online, path)).toEqual([["/rooms-ads", "Rooms across Sri Lanka"]]);
   expect(selectMatches(online,[...items,{...online, slug: "web"}]).matches[0].slug).toBe("web");
 });
 

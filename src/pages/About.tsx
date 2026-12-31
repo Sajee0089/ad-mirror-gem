@@ -2,11 +2,12 @@ import Navbar from "@/components/Navbar";
 import PageSeo from "@/components/PageSeo";
 import { aboutPage } from "@/lib/homeSearch";
 import { Link } from "react-router-dom";
-import { categorySlugMap } from "@/lib/seo";
-import { districts } from "@/data/districts";
-import { getDistrictUrl } from "@/lib/seo";
+import { homeDirectory } from "@/lib/localPages";
+import { usePublicResults } from "@/components/PublicResults";
 
 const About = () => {
+  const { data = [] } = usePublicResults<{ status: string; slug: string }>("browse", {});
+  const directory = homeDirectory(data.filter(ad => ad.status === "approved" && /^[a-z0-9_-]+$/i.test(ad.slug)));
   return (
     <div className="min-h-screen bg-background">
       <PageSeo title={aboutPage.title} description={aboutPage.description}
@@ -22,7 +23,11 @@ const About = () => {
           <section className="rounded-xl border border-border bg-card p-4">
             <h2 className="text-lg font-semibold text-foreground">{aboutPage.findHeading}</h2>
             <p className="my-2 leading-relaxed">{aboutPage.find}</p>
-            <Link className="font-medium text-primary hover:underline dark:text-rose-400" to="/">Browse SL ads by city and district</Link>
+            <nav aria-label="Browse Ads SL" className="flex flex-wrap items-center gap-x-4">
+              {aboutPage.browseLinks.map(([path, name]) => (
+                <a key={path} href={path} className="py-2 font-medium text-primary hover:underline dark:text-rose-400">{name}</a>
+              ))}
+            </nav>
           </section>
           <h2 className="text-xl font-semibold text-foreground mt-6">How to post an ad in Sri Lanka</h2>
           <p>{aboutPage.posting}</p>
@@ -37,24 +42,18 @@ const About = () => {
           <h2 className="text-xl font-semibold text-foreground mt-6">Report a suspicious ad</h2>
           <p>{aboutPage.report}</p>
 
-          <h2 className="text-xl font-semibold text-foreground mt-6">Browse by District</h2>
-          <div className="flex flex-wrap gap-2 mt-2">
-            {districts.map((d) => (
-              <Link key={d} to={getDistrictUrl(d)} className="text-xs px-3 py-1.5 rounded-full bg-secondary text-secondary-foreground hover:bg-secondary/80">
-                {d}
-              </Link>
-            ))}
-          </div>
-
-          <h2 className="text-xl font-semibold text-foreground mt-6">Browse by Category</h2>
-          <div className="flex flex-wrap gap-2 mt-2">
-            {Object.entries(categorySlugMap).map(([cat, slug]) => (
-              <Link key={cat} to={`/${slug}`} className="text-xs px-3 py-1.5 rounded-full bg-secondary text-secondary-foreground hover:bg-secondary/80">
-                {cat}
-              </Link>
-            ))}
-          </div>
-
+          {directory.map(({ heading, links }) => (
+            <nav key={heading} aria-label={heading}>
+              <h2 className="text-xl font-semibold text-foreground mt-6">{heading}</h2>
+              <div className="flex flex-wrap gap-2 mt-2">
+                {links.map(([path, label]) => (
+                  <Link key={path} to={path} className="text-sm px-3 py-2 rounded-full bg-secondary text-secondary-foreground hover:underline">
+                    {label}
+                  </Link>
+                ))}
+              </div>
+            </nav>
+          ))}
         </div>
 
         <footer className="mt-12 border-t border-border pt-6 pb-4 text-muted-foreground text-xs flex flex-wrap gap-2">

@@ -1,4 +1,4 @@
-import { SITE_URL, categorySlugMap, districts, districtToSlug } from "./catalog.js";
+import { SITE_URL, categoryLabel, categorySlugMap, districts, districtToSlug } from "./catalog.js";
 import { cityFromSlug, cityPath } from "./localPages.js";
 import { publisher } from "./homeSearch.js";
 
@@ -9,10 +9,10 @@ export function adParents(ad, townPath = null) {
   const town = district && ad.city && townPath === cityPath(ad.location, ad.city)
     && cityFromSlug(ad.location, districtToSlug(ad.city)) === ad.city;
   return [
-    ...(category && district ? [[`/${district}/${category}`, `${ad.category} in ${ad.location}`]] : []),
+    ...(category && district ? [[`/${district}/${category}`, `${categoryLabel(ad.category)} in ${ad.location}`]] : []),
     ...(town ? [[townPath, `Ads in ${ad.city}`]] : []),
     ...(district ? [[`/district/${district}`, `All ads in ${ad.location}`]] : []),
-    ...(category ? [[`/${category}`, `All ${ad.category} ads`]] : []),
+    ...(category ? [[`/${category}`, `${categoryLabel(ad.category)} across Sri Lanka`]] : []),
   ];
 }
 

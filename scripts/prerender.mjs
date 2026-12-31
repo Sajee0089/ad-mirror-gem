@@ -3,7 +3,6 @@
 import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { privacyPage, termsPage } from "../src/lib/policies.js";
-import { categorySlugMap, districts, districtToSlug } from "../src/lib/catalog.js";
 import { homeSearch, aboutPage, contactPage } from "../src/lib/homeSearch.js";
 import { homeDirectory } from "../src/lib/localPages.js";
 import { renderHtml } from "./render-html.mjs";
@@ -35,11 +34,9 @@ writeFileSync("dist/404.html", [
 const outputs = new Set();
 for (const page of STATIC_PAGES) {
   if (page.path === "/" && process.env.VERCEL === "1") continue;
-  const links = page.path === "/about" ? [
-    ...Object.entries(categorySlugMap).map(([name, slug]) => [`/${slug}`, name]),
-    ...districts.map(name => [`/district/${districtToSlug(name)}`, name]),
-    ["/blogs", "Blog"],
-  ] : (page.links || []);
+  // Never bake empty categories and districts into this static document.
+  // The interactive page augments these stable destinations with live inventory.
+  const links = page.path === "/about" ? aboutPage.browseLinks : (page.links || []);
   const html = renderHtml(template, { ...page, links }, page.body && (() => renderToStaticMarkup(page.body)));
   const file = page.path === "/" ? "index" : page.path.slice(1);
   if (outputs.has(file)) throw new Error("Duplicate public HTML output for " + file);

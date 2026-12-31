@@ -1,6 +1,6 @@
 import { directoryGuide } from "./guides.js";
 import { publisher } from "./homeSearch.js";
-import { SITE_URL, categorySlugMap, districts, districtToSlug } from "./catalog.js";
+import { SITE_URL, categoryLabel, categorySlugMap, districts, districtToSlug } from "./catalog.js";
 import { cityLinks, cityPath } from "./localPages.js";
 
 // Keep the initial HTML and the titles after client navigation consistent.
@@ -27,6 +27,12 @@ export function searchTitle(title, location = "") {
 }
 
 export function directoryMeta(category, district) {
+  if (category === "Spa" && !district) {
+    return {
+      h1: "Spa ads in Sri Lanka", title: "Spa Ads in Sri Lanka by District | Ads SL",
+      description: "Browse spa ads by district in Sri Lanka. Compare advertised prices, check session lengths and see what to ask before booking.",
+    };
+  }
   if (district && !category) {
     const h1 = "SL Ads in " + district + " District";
     return {
@@ -137,15 +143,26 @@ export function directoryInfo(category, district, items, city = undefined) {
   const localLinks = district && !category ? cityLinks(items, district) : [];
   if (city && district && !category) {
     const path = cityPath(district, city);
-    const count = items.filter(ad => ad.city === city).length;
+    const listings = items.filter(ad => ad.city === city);
+    const count = listings.length;
+    const categories = Object.keys(categorySlugMap).filter(name => listings.some(ad => ad.category === name));
+    const breakdown = categories.map(name => categoryLabel(name) + " (" + listings.filter(ad => ad.category === name).length + ")");
+    const latest = listings.map(ad => articleTimestamp(ad.approved_at || ad.created_at)).filter(Boolean).sort().pop();
+    const summary = [
+      count + (count === 1 ? " listing" : " listings") + " in " + city + ", " + district + " District, newest first.",
+      latest && "Latest post on " + articleDateLabel(latest) + ".",
+      breakdown.join(" · "),
+    ].filter(Boolean).join(" ");
+    const districtCategories = categories.filter(name => items.some(ad => ad.city !== city && ad.category === name))
+      .map(name => ["/" + area + "/" + categorySlugMap[name], categoryLabel(name) + " across " + district + " District"]);
     const h1 = "SL Ads in " + city;
     return {
       path, h1, title: searchTitle(h1, district),
       description: "Browse classified ads in " + city + ", " + district + " District, Sri Lanka. Compare recent listings and check details with the advertiser.",
-      intro: count + (count === 1 ? " listing" : " listings") + " in " + city + ", " + district + " District, newest first.",
+      intro: summary,
       trail: [[districtPath, district]], groups: [], guide: count ? directoryGuide(category, district, city) : null,
       relatedHeading: "Browse more in " + district,
-      related: [[districtPath, "All ads in " + district], ...localLinks.filter(([href]) => href !== path)],
+      related: [[districtPath, "All ads in " + district], ...localLinks.filter(([href]) => href !== path), ...districtCategories],
       noIndex: !localLinks.some(([href]) => href === path),
     };
   }
@@ -154,14 +171,14 @@ export function directoryInfo(category, district, items, city = undefined) {
   const trail = district && category ? [[districtPath, district]] : [];
   const related = [];
   if (category && district) {
-    related.push([districtPath, "All ads in " + district], ["/" + slug, category + " across Sri Lanka"]);
+    related.push([districtPath, "All ads in " + district], ["/" + slug, categoryLabel(category) + " across Sri Lanka"]);
   } else if (category) {
     for (const name of districts) {
-      if (items.some(ad => ad.location === name)) related.push(["/" + districtToSlug(name) + "/" + slug, category + " in " + name]);
+      if (items.some(ad => ad.location === name)) related.push(["/" + districtToSlug(name) + "/" + slug, categoryLabel(category) + " in " + name]);
     }
   } else {
     for (const [name, part] of Object.entries(categorySlugMap)) {
-      if (items.some(ad => ad.category === name)) related.push(["/" + area + "/" + part, name + " in " + district]);
+      if (items.some(ad => ad.category === name)) related.push(["/" + area + "/" + part, categoryLabel(name) + " in " + district]);
     }
   }
   const cities = [...new Set(items.map(item => item.city).filter(Boolean))].sort();

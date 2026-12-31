@@ -79,3 +79,29 @@ describe("Public discovery", () => {
     }
   });
 });
+
+it("summarizes only town listings and links to district categories with more choices", () => {
+  const area = { location: "Colombo", city: "Nugegoda", category: "Spa" };
+  const info = directoryInfo(undefined, "Colombo", [
+    { ...area, slug: "one", approved_at: "2026-12-25T20:30:00Z" },
+    { ...area, slug: "two", approved_at: "2026-12-23T14:00:00Z" },
+    { ...area, slug: "three", category: "Rooms" },
+    { ...area, slug: "four", city: "Dehiwala", approved_at: "2026-12-28T14:00:00Z" },
+  ], "Nugegoda");
+  expect(info.intro).toContain("3 listings in Nugegoda");
+  expect(info.intro).toContain("December 26, 2026");
+  expect(info.intro).toContain("Spa ads (2)");
+  expect(info.intro).toContain("Rooms (1)");
+  expect(info.related.map(([url]) => url)).toContain("/colombo/spa-ads");
+  expect(info.related.map(([url]) => url)).not.toContain("/colombo/rooms-ads");
+  expect(info.noIndex).toBe(false);
+});
+
+it("uses the current category destination without changing the published listing URLs", () => {
+  const spa = directoryInfo("Spa", undefined, [{ slug: "item", location: "Colombo", category: "Spa" }]);
+  expect(spa.path).toBe("/spa-ads");
+  expect(spa.title).toContain("Spa Ads in Sri Lanka by District");
+  expect(spa.related).toEqual([["/colombo/spa-ads", "Spa ads in Colombo"]]);
+  const district = directoryInfo(undefined, "Colombo", [{ slug: "entry", category: "Boys Personal" }]);
+  expect(district.related).toEqual([["/colombo/boys-personal-ads", "Boys personal ads in Colombo"]]);
+});

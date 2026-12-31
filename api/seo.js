@@ -181,7 +181,7 @@ async function pageFor(route) {
   const filters = {};
   if (category) filters.category = "eq." + category;
   if (district) filters.location = "eq." + district;
-  const all = (await rows("ads", "slug,title,description,location,city,category,price_lkr", filters))
+  const all = (await rows("ads", "slug,title,description,location,city,category,price_lkr" + (city ? ",approved_at,created_at" : ""), filters))
     .filter(ad => validSlug(ad.slug));
   const items = city ? all.filter(ad => ad.city === city) : all;
   const links = items.map(ad => {

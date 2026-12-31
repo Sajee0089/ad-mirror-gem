@@ -42,3 +42,9 @@ export const districts = [
 export const districtToSlug = (district) =>
   district.toLowerCase().replace(/\s+/g, "-");
 
+// Use human-readable navigation text independently of saved category names.
+export const categoryLabel = name => ({
+  "Spa": "Spa ads", "Live Cam": "Live cam ads", "Girls Personal": "Girls personal ads",
+  "Boys Personal": "Boys personal ads", "Shemale Personal": "Shemale personal ads",
+  "Marriage Proposals": "Marriage proposals", "Rooms": "Rooms", "Toys & Accessories": "Toys and accessories",
+})[name] || name;

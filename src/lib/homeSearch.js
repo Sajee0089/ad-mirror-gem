@@ -20,6 +20,7 @@ export const aboutPage = {
   title: "About Ads SL | How to Post an Ad in Sri Lanka",
   description: "Learn how to post an ad on Ads SL, choose a city, check approval status and report a suspicious listing in Sri Lanka.",
   intro: "Browse Sri Lankan ads by district, city or category on Ads SL. Compare listings and contact advertisers without signing in.",
+  browseLinks: [["/", "Browse SL ads by city and district"], ["/si", "සිංහල"], ["/ta", "தமிழ்"]],
   findHeading: "How can I find an ad I saw on Google?",
   find: "If a search for “Lanka ads” or “Lanka add” showed several sites, check your browser history for www.ads-sl.com/ad/. You can also search Ads SL for a few words from the title. If you saved the listing, sign in and open My Saved Ads.",
   report: "Open the listing and choose Report this ad under Safety tips. Your draft includes the ad link. Describe the problem and send it to Ads SL support by WhatsApp or email. Leave out passwords, payment details and verification codes.",
