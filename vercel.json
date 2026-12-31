@@ -18,8 +18,12 @@
       "destination": "/api/seo?route=sitemap.xml"
     },
     {
-      "source": "/:kind(ad|blog|district)/:slug",
+      "source": "/:kind(ad|blog|district|page)/:slug",
       "destination": "/api/seo?route=:kind/:slug"
+    },
+    {
+      "source": "/:locale(si|ta)",
+      "destination": "/api/seo?route=:locale"
     },
     {
       "source": "/blogs",
@@ -95,6 +99,11 @@
   },
   "trailingSlash": false,
   "redirects": [
+    {
+      "source": "/page/1",
+      "destination": "/",
+      "permanent": true
+    },
     {
       "source": "/blog",
       "destination": "/blogs",

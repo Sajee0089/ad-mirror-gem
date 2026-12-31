@@ -1,4 +1,5 @@
 // src/components/PageSeo.jsx
+import { alternatives } from '../lib/homeSearch.js';
 import { Helmet } from 'react-helmet-async';
 
 const DEFAULT_OG_IMAGE = 'https://www.ads-sl.com/logo.png';
@@ -20,12 +21,17 @@ export default function PageSeo({
     .replace('https://ads-sl.com/', 'https://www.ads-sl.com/')
     .replace('https://ads-sl.com', 'https://www.ads-sl.com');
 
+  const path = new URL(safeCanonical).pathname;
+  const locale = path === "/si" || path === "/ta" ? path.slice(1) : "en";
   return (
     <Helmet>
       {/* Basic SEO */}
       <title>{title}</title>
       <meta name="description" content={description} />
       <link rel="canonical" href={safeCanonical} />
+      {alternatives(path).map(([lang, url]) => (
+        <link key={lang} rel="alternate" hrefLang={lang} href={url} />
+      ))}
       <meta
         name="robots"
         content={
@@ -44,7 +50,7 @@ export default function PageSeo({
       <meta property="og:image:width" content={ogWidth} />
       <meta property="og:image:height" content={ogHeight} />
       <meta property="og:site_name" content="Ads SL" />
-      <meta property="og:locale" content="en_LK" />
+      <meta property="og:locale" content={locale + "_LK"} />
 
       {/* Twitter */}
       <meta name="twitter:card" content="summary_large_image" />

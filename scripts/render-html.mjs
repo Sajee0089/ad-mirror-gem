@@ -1,3 +1,5 @@
+import { reportLinks, safety } from "../src/lib/adDiscovery.js";
+import { languages, alternatives } from "../src/lib/homeSearch.js";
 import { SITE_URL } from "../src/lib/catalog.js";
 import { articleDateLabel } from "../src/lib/searchContent.js";
 
@@ -20,9 +22,18 @@ function timeTag(stamp, month = "long") {
   return `<time datetime="${escape(stamp)}">${escape(articleDateLabel(stamp, month))}</time>`;
 }
 
+function safetyNotice(slug) {
+  const links = reportLinks(slug).map(([href, label]) =>
+    `<a rel="nofollow noreferrer" href="${escape(href)}">${escape(label)}</a>`).join(" · ");
+  return `<section data-nosnippet><h2>${escape(safety.heading)}</h2>
+    <p>${escape(safety.en)}</p><p lang="si">${escape(safety.si)}</p>
+    <details><summary>${escape(safety.report)}</summary><p>${escape(safety.help)}</p>${links}</details>
+  </section>`;
+}
+
 // Helmet takes ownership of the marked elements once React loads, including
 // when navigating between a listing and a category without a full page load.
-export function renderHtml(template, { path, title, description, image = null, h1, byline = null, intro = null, price = null, links = [], schema = null, empty = undefined, noIndex = false, article = null, related = [], relatedHeading = "", groups = [], cards = [] }, renderStaticBody = null) {
+export function renderHtml(template, { path, title, description, image = null, h1, byline = null, intro = null, price = null, links = [], schema = null, empty = undefined, noIndex = false, article = null, related = [], relatedHeading = "", groups = [], cards = [], adSlug = null, discovery = null, lang = "en", sections = [], latest, more, help, note, guide = null }, renderStaticBody = null) {
   const url = SITE_URL + path;
   const photo = /^https:\/\//i.test(image ?? "") ? image : SITE_URL + "/logo.png";
   const meta = (name, content) =>
@@ -35,6 +46,18 @@ export function renderHtml(template, { path, title, description, image = null, h
     meta("twitter:card", "summary_large_image"), meta("twitter:title", title),
     meta("twitter:description", description), meta("twitter:image", photo),
   ];
+  // Let the browser start the primary listing photo while the app loads.
+  if (adSlug && image && photo === image && /^https:\/\/[\w-]+\.supabase\.co\/storage\/v1\/object\/public\//i.test(image)) {
+    tags.push(`<link rel="preload" as="image" fetchpriority="high" href="${escape(image)}" />`);
+  }
+  const variants = alternatives(path);
+  for (const [locale, href] of variants) {
+    tags.push(`<link data-rh="true" rel="alternate" hreflang="${locale}" href="${escape(href)}" />`);
+  }
+  tags.push(meta("og:locale", lang + "_LK"));
+  const languageMenu = variants.length ? languages.map(([code, href, label]) =>
+    code === lang ? `<span lang="${code}" aria-current="page">${label}</span>`
+      : `<a lang="${code}" hreflang="${code}" href="${href}">${label}</a>`).join(" · ") : "";
   const published = article && schema?.datePublished;
   const modified = article && schema?.dateModified;
   if (published) tags.push(meta("article:published_time", published));
@@ -56,22 +79,32 @@ export function renderHtml(template, { path, title, description, image = null, h
     `<nav aria-label="${escape(heading)}"><h2>${escape(heading)}</h2><ul>${list(links)}</ul></nav>`).join("");
   const seed = path === "/" && cards.length
     ? `<script type="application/json" id="initial-ads">${JSON.stringify(cards).replaceAll("<", "\\u003c")}</script>` : "";
+  const localSeed = adSlug && discovery
+    ? `<script type="application/json" id="ad-discovery">${JSON.stringify(discovery).replaceAll("<", "\\u003c")}</script>` : "";
   const body = `<main class="public-preview" style="max-width:56rem;margin:auto;padding:1rem;overflow-wrap:anywhere">
     ${path === "/" ? '<header><a href="/">Ads SL</a> · <a href="/blogs">Blogs</a></header>' : ""}
+    ${languageMenu ? "<nav>" + languageMenu + "</nav>" : ""}
     ${article ? "<article>" : ""}
     <h1>${escape(h1)}</h1>
     ${published ? `<p>Published ${timeTag(published)}${modified && modified !== published ? " · Updated " + timeTag(modified) : ""}</p>` : ""}
+    ${adSlug && schema?.datePublished ? `<p>Posted ${timeTag(schema.datePublished)}</p>` : ""}
     ${byline ? `<p>${escape(byline)}</p>` : ""}
     ${price ? `<p><strong>Price ${escape(price)}</strong></p>` : ""}
     ${renderStaticBody ? renderStaticBody() : content}
     ${article ? "</article>" : ""}
+    ${adSlug ? safetyNotice(adSlug) + "<h2>Browse more</h2>" : ""}
+    ${latest ? `<h2>${escape(latest)}</h2><p>${escape(note)}</p>` : ""}
     ${links.length ? `<ul${path === "/" ? ' aria-label="Latest ads"' : ""}>${list(links)}</ul>` : ""}
     ${navigation}
+    ${guide ? `<section><h2>${escape(guide.heading)}</h2><p>${escape(guide.text)}</p><ul>${list(guide.links)}</ul></section>` : ""}
+    ${sections.map(([heading, text]) => `<section><h2>${escape(heading)}</h2><p>${escape(text)}</p></section>`).join("")}
+    ${help ? `<a href="/contact">${escape(help)}</a> · ` : ""}
     ${related.length ? `<section><h2>${escape(relatedHeading)}</h2><ul>${list(related)}</ul></section>` : ""}
     ${schema?.["@type"] === "ItemPage" || empty !== undefined ? footer : ""}
-    ${path !== "/" ? '<a href="/">Browse all ads</a>' : ""}
-  </main>${seed}`;
+    ${path !== "/" ? `<a href="/">${escape(more || (adSlug ? "Browse all SL ads" : "Browse all ads"))}</a>` : ""}
+  </main>${seed}${localSeed}`;
   return template
+    .replace('<html lang="en">', `<html lang="${escape(lang)}">`)
     .replace(/<title>.*?<\/title>/, () => `<title>${escape(title)}</title>`)
     .replace('content="index, follow, max-image-preview:large"', (noIndex || empty) ? 'content="noindex, follow"' : '$&')
     .replace("</head>", () => tags.join("\n") + "\n</head>")

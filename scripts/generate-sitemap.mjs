@@ -1,21 +1,12 @@
-import { SITE_URL, categorySlugMap, districts, districtToSlug } from "../src/lib/catalog.js";
+import { SITE_URL } from "../src/lib/catalog.js";
 import { escape } from "./render-html.mjs";
+import { adParents } from "../src/lib/adDiscovery.js";
 import { cityLinks } from "../src/lib/localPages.js";
 
 export const validSlug = slug => typeof slug === "string" && /^[a-z0-9_-]+$/i.test(slug);
 
-export function adParents(ad) {
-  const category = Object.hasOwn(categorySlugMap, ad.category) ? categorySlugMap[ad.category] : null;
-  const district = districts.includes(ad.location) ? districtToSlug(ad.location) : null;
-  return [
-    ...(category ? [[`/${category}`, ad.category]] : []),
-    ...(district ? [[`/district/${district}`, ad.location]] : []),
-    ...(category && district ? [[`/${district}/${category}`, `${ad.category} in ${ad.location}`]] : []),
-  ];
-}
-
 export function generateSitemap(ads, blogs) {
-  const paths = new Set(["/", "/about", "/contact", "/privacy", "/terms", "/blogs"]);
+  const paths = new Set(["/", "/si", "/ta", "/about", "/contact", "/privacy", "/terms", "/blogs"]);
   for (const ad of ads) {
     if (ad.status !== "approved" || !validSlug(ad.slug)) continue;
     paths.add("/ad/" + ad.slug);

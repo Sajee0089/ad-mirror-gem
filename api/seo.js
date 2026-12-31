@@ -3,9 +3,14 @@ import { readFileSync } from "node:fs";
 import { SITE_URL, districts, districtToSlug, categorySlugMap } from "../src/lib/catalog.js";
 import { listingMetadata, formatPrice, locationLabel } from "../src/lib/listing.js";
 import { homeSearch } from "../src/lib/homeSearch.js";
-import { homePageSize } from "../src/lib/publicListings.js";
+import { browseSize, pageInfo, pageLinks, validPage } from "../src/lib/browse.js";
+import { localizedHome } from "../src/lib/languages.js";
+import { homePageSize, browseFields } from "../src/lib/publicListings.js";
 import { cityFromSlug, homeDirectory } from "../src/lib/localPages.js";
-import { generateSitemap, validSlug, adParents } from "../scripts/generate-sitemap.mjs";
+import { generateSitemap, validSlug } from "../scripts/generate-sitemap.mjs";
+import { adParents } from "../src/lib/adDiscovery.js";
+import { guideDestinations } from "../src/lib/guides.js";
+import { discoveryFor, inventory } from "../scripts/related-ads.mjs";
 import { renderHtml, renderNotFound } from "../scripts/render-html.mjs";
 
 const categories = new Map(Object.entries(categorySlugMap).map(([name, slug]) => [slug, name]));
@@ -46,14 +51,10 @@ async function rows(table, select, filters = {}, single = false, optional = fals
 }
 
 // A related-links failure must never take the main page offline.
-async function suggestions(kind, slug) {
+async function relatedGuides(slug) {
   try {
-    const online = kind === "ad";
-    const filters = online
-      ? { location: "eq.Online", order: "category.asc,slug.asc", limit: "60" }
-      : { limit: "60" };
-    const list = await rows(online ? "ads" : "blog_posts", "slug,title", filters, false, true);
-    return relatedLinks(list, slug, kind);
+    const list = await rows("blog_posts", "slug,title", { limit: "60" }, false, true);
+    return relatedLinks(list, slug, "blog");
   } catch {
     return [];
   }
@@ -68,25 +69,33 @@ const cardFields = [
 ];
 const publicRow = ad => ad?.status === "approved" && validSlug(ad.slug);
 
+function listingLinks(items) {
+  return items.map(ad => [
+    "/ad/" + ad.slug, ad.title,
+    [locationLabel(ad), ad.category, formatPrice(ad.price_lkr)].filter(Boolean).join(" · "),
+  ]);
+}
+
 async function homepage(template, res) {
   let html;
   try {
     // The second, narrow projection keeps links to active districts beyond
-    // the first 15 cards without downloading their text or photos.
+    // the first 15 cards without downloading descriptions or photos.
     const [latest, inventory] = await Promise.all([
       rows("ads", ["status", ...cardFields].join(","), { limit: String(homePageSize) }, false, true),
-      rows("ads", "status,slug,location,city,category", { limit: "1000" }, false, true).catch(() => null),
+      rows("ads", browseFields, { limit: "1000" }, false, true).catch(() => null),
     ]);
     const cards = latest.filter(ad => publicRow(ad) && ad.title && ad.id).slice(0, homePageSize).map(ad => {
       const item = Object.fromEntries(cardFields.map(key => [key, ad[key]]));
       item.description = excerpt(ad.description, 280);
       return item;
     });
-    const links = cards.map(ad => [
-      "/ad/" + ad.slug, ad.title,
-      [locationLabel(ad), ad.category, formatPrice(ad.price_lkr)].filter(Boolean).join(" · "),
-    ]);
-    const groups = homeDirectory(inventory?.filter(publicRow) || cards);
+    const active = inventory?.filter(publicRow) || cards;
+    const shown = new Set(cards.map(item => item.slug));
+    const extra = cards.length === homePageSize
+      ? active.slice(homePageSize, browseSize).filter(item => item.title && !shown.has(item.slug)) : [];
+    const links = listingLinks([...cards, ...extra]);
+    const groups = [...pageLinks(1, Math.ceil(active.length / browseSize)), ...homeDirectory(active)];
     html = renderHtml(template, { ...homeSearch, links, groups, cards });
     if (cards.length && inventory) cachePublic(res, 30);
   } catch {
@@ -97,26 +106,55 @@ async function homepage(template, res) {
   return res.status(200).end(html);
 }
 
+// Do not hold a ready listing open for a slow optional query.
+async function optionalMatches(task) {
+  let timer;
+  try {
+    return await Promise.race([task, new Promise(resolve => {
+      timer = setTimeout(() => resolve(null), 180);
+    })]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function pageFor(route) {
   const path = "/" + route;
   const [kind, slug, town, extra] = route.split("/");
   if (extra !== undefined || !validSlug(kind) || (slug !== undefined && !validSlug(slug)) ||
     (town !== undefined && (kind !== "district" || !validSlug(town)))) return null;
+  if (route === "si" || route === "ta") {
+    const items = await rows("ads", browseFields, { limit: "1000" }, false, true);
+    return { ...localizedHome(route, items), cacheSeconds: 30 };
+  }
+  if (kind === "page") {
+    if (!validPage(slug)) return null;
+    const number = Number(slug);
+    const all = (await rows("ads", browseFields, { limit: "1000" }, false, true)).filter(publicRow);
+    const items = all.slice((number - 1) * browseSize, number * browseSize);
+    if (!items.length) return null;
+    return { ...pageInfo(number, items), links: listingLinks(items), cacheSeconds: 30,
+      groups: [...pageLinks(number, Math.ceil(all.length / browseSize)), ...homeDirectory(all)] };
+  }
   if (kind === "ad" && slug) {
-    const [ad] = await rows("ads", "slug,title,description,location,city,category,image_url,additional_image_urls,price_lkr", { slug: "eq." + slug }, true);
+    const primary = rows("ads", "slug,title,description,location,city,category,image_url,additional_image_urls,price_lkr,approved_at,created_at", { slug: "eq." + slug }, true);
+    const matches = discoveryFor(slug);
+    const [ad] = await primary;
     if (!ad) return null;
+    const discovery = await optionalMatches(matches);
     const metadata = listingMetadata(ad, SITE_URL + path);
     return {
       path, ...metadata, h1: ad.title, byline: ad.city && locationLabel(ad), intro: ad.description, schema: metadata.page,
-      price: formatPrice(ad.price_lkr), links: [...adParents(ad), ["/blogs", "Read the blog"]],
-      related: ad.location === "Online" ? await suggestions(kind, slug) : [],
-      relatedHeading: "More online ads",
+      price: formatPrice(ad.price_lkr), links: [...adParents(ad, discovery?.townPath), ["/blogs", "Ad guides"]],
+      adSlug: slug, discovery,
+      related: discovery?.matches.map(item => ["/ad/" + item.slug, item.title, [item.place, item.price].filter(Boolean).join(" · ")]) ?? [],
+      relatedHeading: "Similar ads",
     };
   }
   if (kind === "blog" && slug) {
-    const [[post], related] = await Promise.all([
+    const [[post], related, items] = await Promise.all([
       rows("blog_posts", "slug,title,excerpt,content,image_url,author,created_at,updated_at", { slug: "eq." + slug }, true),
-      suggestions(kind, slug),
+      relatedGuides(slug), inventory().catch(() => []),
     ]);
     if (!post) return null;
     return {
@@ -124,6 +162,7 @@ async function pageFor(route) {
       related, relatedHeading: "More guides", cacheSeconds: 60,
       description: excerpt(post.excerpt || post.content, 160), image: post.image_url,
       links: [["/blogs", "All articles"]],
+      groups: [{ heading: "Explore Ads SL", links: guideDestinations(slug, items) }],
     };
   }
   if (route === "blogs") {

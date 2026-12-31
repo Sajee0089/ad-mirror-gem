@@ -19,6 +19,11 @@ const About = () => {
 
         <div className="prose prose-sm max-w-none text-muted-foreground space-y-4">
           <p>{aboutPage.intro}</p>
+          <section className="rounded-xl border border-border bg-card p-4">
+            <h2 className="text-lg font-semibold text-foreground">{aboutPage.findHeading}</h2>
+            <p className="my-2 leading-relaxed">{aboutPage.find}</p>
+            <Link className="font-medium text-primary hover:underline dark:text-rose-400" to="/">Browse SL ads by city and district</Link>
+          </section>
           <h2 className="text-xl font-semibold text-foreground mt-6">How to post an ad in Sri Lanka</h2>
           <p>{aboutPage.posting}</p>
           <p className="flex flex-wrap gap-4">
@@ -30,7 +35,7 @@ const About = () => {
           <p>Choose the same category and district before comparing prices. For a room, check whether the listed price is per night or per month. Confirm any deposit, the exact location and availability with the advertiser.</p>
 
           <h2 className="text-xl font-semibold text-foreground mt-6">Report a suspicious ad</h2>
-          <p>Copy the link to the ad and <Link className="underline" to="/contact">contact Ads SL</Link>. Explain what happened and leave out passwords, payment details and verification codes.</p>
+          <p>{aboutPage.report}</p>
 
           <h2 className="text-xl font-semibold text-foreground mt-6">Browse by District</h2>
           <div className="flex flex-wrap gap-2 mt-2">

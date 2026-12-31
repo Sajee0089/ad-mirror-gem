@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router-dom";
 import { HelmetProvider } from "react-helmet-async";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import AdPage from "@/pages/AdPage";
 import AdActions from "./AdActions";
 
@@ -32,7 +33,10 @@ afterEach(() => {
 
 it("puts the same publisher links above and below the description, with one action bar", async () => {
   vi.stubGlobal("scrollTo", vi.fn());
-  render(<HelmetProvider><MemoryRouter><AdPage /></MemoryRouter></HelmetProvider>);
+  vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("Links unavailable")));
+  render(<QueryClientProvider client={new QueryClient()}>
+    <HelmetProvider><MemoryRouter><AdPage /></MemoryRouter></HelmetProvider>
+  </QueryClientProvider>);
   const description = await screen.findByText("Close to the station");
   for (const [name, href] of [["Call", "tel:+94771234567"], ["WhatsApp", "https://wa.me/94771234567"]]) {
     const links = screen.getAllByRole("link", { name: new RegExp("^" + name) });

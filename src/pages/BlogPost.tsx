@@ -134,7 +134,7 @@ const BlogPost = () => {
             );
           })}
         </div>
-        <RelatedLinks kind="blog" slug={post.slug} />
+        <RelatedLinks slug={post.slug} />
       </article>
     </div>
   );

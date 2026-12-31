@@ -1,6 +1,7 @@
 import type { DbAd } from "@/lib/adCards";
 import { usePublicResults, LoadError } from "@/components/PublicResults";
-import RelatedLinks from "@/components/RelatedLinks";
+import AdDiscovery from "@/components/AdDiscovery";
+import { readDiscovery } from "@/lib/discoverySeed";
 import { listingMetadata } from "@/lib/listing";
 import { districts } from "@/data/districts";
 import { useParams, Link } from "react-router-dom";
@@ -12,7 +13,8 @@ import AdActions from "@/components/AdActions";
 import AdContactButtons from "@/components/AdContactButtons";
 import { internationalDigits } from "@/lib/contactPhone";
 import { Clock3, Eye, MapPin, Tag, ChevronRight } from "lucide-react";
-import { SITE_URL, getDistrictUrl, getCategoryUrl, categorySlugMap, districtToSlug } from "@/lib/seo";
+import { SITE_URL, getDistrictUrl, getCategoryUrl } from "@/lib/seo";
+import { articleDateLabel } from "@/lib/searchContent";
 import { formatCount } from "@/lib/utils";
 
 const badgeStyles: Record<string, string> = {
@@ -35,9 +37,12 @@ const AdPage = () => {
   const { slug } = useParams<{ slug: string }>();
   const { data, isLoading: loading, isError, refetch } = usePublicResults<DbAd>("ad", { slug: slug || "" }, !!slug);
   const ad = data?.[0];
+  const [discovery] = useState(readDiscovery);
   const [selectedImageIndex, setSelectedImageIndex] = useState(0);
   const [isFavorited, setIsFavorited] = useState(false);
-  const [viewCount, setViewCount] = useState(0);
+  const [viewRecorded, setViewRecorded] = useState(false);
+  const adId = ad?.id;
+  const viewCount = (ad?.view_count || 0) + Number(viewRecorded);
 
   // Start each visit at the top before painting, even for a cached ad.
   // Loading, likes and image selection must never interrupt reading.
@@ -48,23 +53,23 @@ const AdPage = () => {
   useEffect(() => {
     setSelectedImageIndex(0);
     setIsFavorited(false);
-    if (!ad) return;
+    if (!adId) return;
     let cancelled = false;
-    setViewCount(ad.view_count || 0);
+    setViewRecorded(false);
     // PostgREST queries are lazy. Execute this once and don't block rendering on it.
-    supabase.rpc("increment_view_count", { _ad_id: ad.id }).then(({ error }) => {
-      if (!error && !cancelled) setViewCount(v => v + 1);
+    supabase.rpc("increment_view_count", { _ad_id: adId }).then(({ error }) => {
+      if (!error && !cancelled) setViewRecorded(true);
     });
     const checkSaved = async () => {
       const { data: { session } } = await supabase.auth.getSession();
       if (!session?.user || cancelled) return;
       const { data: fav } = await supabase.from("ad_favorites").select("id")
-        .eq("ad_id", ad.id).eq("user_id", session.user.id).maybeSingle();
+        .eq("ad_id", adId).eq("user_id", session.user.id).maybeSingle();
       if (!cancelled) setIsFavorited(!!fav);
     };
     void checkSaved();
     return () => { cancelled = true; };
-  }, [ad?.id]);
+  }, [adId]);
 
   const toggleFavorite = async () => {
     if (!ad) return;
@@ -81,7 +86,7 @@ const AdPage = () => {
       setIsFavorited(false);
     } else {
       const { error } = await supabase.from("ad_favorites").insert({ ad_id: ad.id, user_id: session.user.id });
-      if (!error || (error as any).code === "23505") {
+      if (!error || error.code === "23505") {
         setIsFavorited(true);
       } else (await import("sonner")).toast.error("Couldn’t save the ad.");
     }
@@ -117,6 +122,7 @@ const AdPage = () => {
   const canonicalUrl = `${SITE_URL}/ad/${ad.slug}`;
 
   const { title: metaTitle, description: metaDesc, page: jsonLd } = listingMetadata(ad, canonicalUrl);
+  const stamp = jsonLd.datePublished;
   const district = ad.location && districts.includes(ad.location) ? ad.location : null;
 
   return (
@@ -155,7 +161,7 @@ const AdPage = () => {
         {/* Main Image */}
         <div className="w-full rounded-lg overflow-hidden bg-muted aspect-video mb-4">
           <img
-            fetchPriority="high"
+            {...{ fetchpriority: "high" }}
             src={allImages[selectedImageIndex] || "/placeholder.svg"}
             alt={`${ad.title} - ${ad.category} ad in ${ad.location || "Sri Lanka"}`}
             className="w-full h-full object-cover"
@@ -171,7 +177,7 @@ const AdPage = () => {
                 onClick={() => setSelectedImageIndex(i)}
                 className={`w-16 h-16 sm:w-20 sm:h-20 rounded-md overflow-hidden border-2 shrink-0 ${i === selectedImageIndex ? "border-primary" : "border-border"}`}
               >
-                <img src={img} alt={`${ad.title} photo ${i + 1}`} className="w-full h-full object-cover" />
+                <img loading="lazy" decoding="async" src={img} alt={`${ad.title} photo ${i + 1}`} className="w-full h-full object-cover" />
               </button>
             ))}
           </div>
@@ -216,7 +222,8 @@ const AdPage = () => {
               <span className="sr-only">views</span>
             </span>
             <span className="flex items-center gap-1">
-              <Clock3 aria-hidden="true" className="w-4 h-4" /> {getTimeAgo(ad.approved_at || ad.created_at)}
+              <Clock3 aria-hidden="true" className="w-4 h-4" />
+              {stamp && <time dateTime={stamp} title={articleDateLabel(stamp)}>{getTimeAgo(stamp)}</time>}
             </span>
           </span>
         </div>
@@ -235,33 +242,8 @@ const AdPage = () => {
           </div>
         )}
 
-        {/* Internal links */}
-        <div className="border-t border-border pt-4 mb-8">
-          <h2 className="font-semibold text-lg text-foreground mb-3">Browse More</h2>
-          <div className="flex flex-wrap gap-2">
-            {district && (
-              <Link to={getDistrictUrl(district)} className="text-sm px-3 py-1.5 rounded-full bg-secondary text-secondary-foreground hover:bg-secondary/80">
-                All ads in {ad.location}
-              </Link>
-            )}
-            <Link to={getCategoryUrl(ad.category)} className="text-sm px-3 py-1.5 rounded-full bg-secondary text-secondary-foreground hover:bg-secondary/80">
-              All {ad.category} ads
-            </Link>
-            {district && (
-              <Link
-                to={`/${districtToSlug(district)}/${categorySlugMap[ad.category] || ad.category}`}
-                className="text-sm px-3 py-1.5 rounded-full bg-secondary text-secondary-foreground hover:bg-secondary/80"
-              >
-                {ad.category} in {ad.location}
-              </Link>
-            )}
-            <Link to="/blogs" className="text-sm px-3 py-1.5 rounded-full bg-secondary text-secondary-foreground hover:bg-secondary/80">
-              Read Blog
-            </Link>
-          </div>
-        </div>
+        {ad.slug && <AdDiscovery key={"discovery-" + ad.slug} ad={ad} seed={discovery} />}
 
-        {ad.location === "Online" && ad.slug && <RelatedLinks kind="ad" slug={ad.slug} />}
         <section className="border-t border-border pt-6 mb-8">
           <h2 className="font-semibold text-lg text-foreground mb-4">Frequently Asked Questions</h2>
           <div className="space-y-3">
@@ -297,7 +279,7 @@ const AdPage = () => {
                 Can I report this ad?
               </summary>
               <p className="text-sm text-muted-foreground mt-2 leading-relaxed">
-                Yes. Copy this page’s address and <Link to="/contact" className="underline">send it to Ads SL support</Link> with a description of the issue.
+                Choose “Report this ad” under Safety tips. Explain the issue in the draft, then send it to <Link to="/contact" className="underline">Ads SL support</Link>. Never include passwords or banking details.
               </p>
             </details>
           </div>

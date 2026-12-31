@@ -18,7 +18,7 @@ export function initialCards(doc: Document): DbAd[] | null {
 }
 
 // A slow direct request can still win while the same-origin fallback is running.
-export type PublicPart = "first" | "more" | "directory" | "ad" | "blog" | "blogs";
+export type PublicPart = "browse" | "first" | "more" | "directory" | "ad" | "blog" | "blogs";
 export async function loadBatch(part: PublicPart, parent: AbortSignal, filters: Record<string, string> = {}) {
   const controller = new AbortController();
   const stop = () => controller.abort();

@@ -84,8 +84,8 @@ export default function Directory({ category, district, cityName }: { category?:
               <p className="text-sm text-muted-foreground mb-3">Page {currentPage} of {totalPages}</p>
             )}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              {adCards.map((ad) => (
-                <AdCard key={ad.dbId} ad={ad} />
+              {adCards.map((ad, i) => (
+                <AdCard priority={i === 0} key={ad.dbId} ad={ad} />
               ))}
             </div>
 
@@ -104,10 +104,13 @@ export default function Directory({ category, district, cityName }: { category?:
         )}
 
         <section className="border-t pt-5 mt-8 text-sm">
-          <h2 className="text-lg font-semibold mb-2">How to compare listings</h2>
-          {district && !cityName && <p className="mb-2">Choose All cities to include ads that only specify {district} district.</p>}
-          {cityName && <p className="mb-2">Only ads listed in {cityName} appear here. Choose all ads in {district} to include nearby areas.</p>}
-          <p>Check the date, location and price. Confirm the full cost with the advertiser before making a payment.</p>
+          {info.guide && <>
+            <h2 className="text-lg font-semibold mb-2">{info.guide.heading}</h2>
+            <p className="mb-2 leading-relaxed text-muted-foreground">{info.guide.text}</p>
+            {info.guide.links.map(([url, label]) => (
+              <Link key={url} to={url} className="font-medium underline underline-offset-4">{label}</Link>
+            ))}
+          </>}
           <p className="mt-3 flex flex-wrap gap-4">
             <Link className="underline" to="/">Browse all ads</Link>
             <Link className="underline" to="/blogs">Read the guides</Link>

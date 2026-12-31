@@ -3,8 +3,8 @@ import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Routes, Route } from "react-router-dom";
-import { HelmetProvider } from "react-helmet-async";
+import { BrowserRouter, Routes, Route, useLocation } from "react-router-dom";
+import { HelmetProvider, Helmet } from "react-helmet-async";
 import { SpeedInsights } from "@vercel/speed-insights/react";
 import Index from "./pages/Index";
 import Auth from "./pages/Auth";
@@ -21,12 +21,19 @@ import Terms from "./pages/Terms";
 import Contact from "./pages/Contact";
 import NotFound from "./pages/NotFound";
 
+const LocalizedHome = lazy(() => import("./pages/LocalizedHome"));
 const AdminAds = lazy(() => import("./pages/AdminAds"));
 const PostAd = lazy(() => import("./pages/PostAd"));
 const MyAds = lazy(() => import("./pages/MyAds"));
 const SavedAds = lazy(() => import("./pages/SavedAds"));
 
 const queryClient = new QueryClient();
+
+function DocumentLanguage() {
+  const { pathname } = useLocation();
+  const lang = pathname === "/si" || pathname === "/ta" ? pathname.slice(1) : "en";
+  return <Helmet htmlAttributes={{ lang }} />;
+}
 
 const App = () => (
   <HelmetProvider>
@@ -35,9 +42,13 @@ const App = () => (
         <Toaster />
         <Sonner />
         <BrowserRouter>
+          <DocumentLanguage />
           <Suspense fallback={<p role="status" className="py-12 text-center">Loading…</p>}>
           <Routes>
             <Route path="/" element={<Index />} />
+            <Route path="/si" element={<LocalizedHome lang="si" />} />
+            <Route path="/ta" element={<LocalizedHome lang="ta" />} />
+            <Route path="/page/:number" element={<Index />} />
             <Route path="/auth" element={<Auth />} />
             <Route path="/reset-password" element={<ResetPassword />} />
             <Route path="/post-ad" element={<PostAd />} />

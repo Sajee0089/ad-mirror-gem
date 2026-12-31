@@ -19,7 +19,10 @@ export const aboutPage = {
   h1: "About Ads SL",
   title: "About Ads SL | How to Post an Ad in Sri Lanka",
   description: "Learn how to post an ad on Ads SL, choose a city, check approval status and report a suspicious listing in Sri Lanka.",
-  intro: "Ads SL is a classified ads directory for Sri Lanka. Browse by category or choose a district and city. You can read listings and contact advertisers without an account.",
+  intro: "Browse Sri Lankan ads by district, city or category on Ads SL. Compare listings and contact advertisers without signing in.",
+  findHeading: "How can I find an ad I saw on Google?",
+  find: "If a search for “Lanka ads” or “Lanka add” showed several sites, check your browser history for www.ads-sl.com/ad/. You can also search Ads SL for a few words from the title. If you saved the listing, sign in and open My Saved Ads.",
+  report: "Open the listing and choose Report this ad under Safety tips. Your draft includes the ad link. Describe the problem and send it to Ads SL support by WhatsApp or email. Leave out passwords, payment details and verification codes.",
   posting: "Contact Ads SL support about publishing. Sign in, choose Post Ad and select a category. For a local listing, choose your district and the nearest city. Enter a price in Sri Lankan rupees, add your contact number and upload a photo. Submit the listing for review, then check My Ads for its status.",
   schema: {
     "@context": "https://schema.org", "@type": "AboutPage", name: "About Ads SL",
@@ -66,3 +69,9 @@ export const homeSearch = {
     spatialCoverage: { "@type": "Country", name: "Sri Lanka" },
   },
 };
+
+export const languages = [["en", "/", "English"], ["si", "/si", "සිංහල"], ["ta", "/ta", "தமிழ்"]];
+export function alternatives(path) {
+  return languages.some(([, href]) => href === path)
+    ? languages.map(([lang, href]) => [lang, SITE_URL + href]) : [];
+}

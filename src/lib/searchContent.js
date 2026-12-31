@@ -1,3 +1,4 @@
+import { directoryGuide } from "./guides.js";
 import { publisher } from "./homeSearch.js";
 import { SITE_URL, categorySlugMap, districts, districtToSlug } from "./catalog.js";
 import { cityLinks, cityPath } from "./localPages.js";
@@ -40,8 +41,7 @@ export function directoryMeta(category, district) {
   };
 }
 
-// Neighboring guides or other online listings. An ad never links to itself.
-// Sort online ads by category first so the closest matches appear together.
+// Link to adjacent guides in publication order.
 export function relatedLinks(items, slug, kind) {
   const list = items.filter(item => /^[a-z0-9_-]+$/i.test(item.slug || "") && item.title);
   const index = list.findIndex(item => item.slug === slug);
@@ -143,7 +143,7 @@ export function directoryInfo(category, district, items, city = undefined) {
       path, h1, title: searchTitle(h1, district),
       description: "Browse classified ads in " + city + ", " + district + " District, Sri Lanka. Compare recent listings and check details with the advertiser.",
       intro: count + (count === 1 ? " listing" : " listings") + " in " + city + ", " + district + " District, newest first.",
-      trail: [[districtPath, district]], groups: [],
+      trail: [[districtPath, district]], groups: [], guide: count ? directoryGuide(category, district, city) : null,
       relatedHeading: "Browse more in " + district,
       related: [[districtPath, "All ads in " + district], ...localLinks.filter(([href]) => href !== path)],
       noIndex: !localLinks.some(([href]) => href === path),
@@ -170,7 +170,7 @@ export function directoryInfo(category, district, items, city = undefined) {
     ? items.length + (items.length === 1 ? " listing" : " listings") + " in " + (district || "Sri Lanka") + ", newest first." + local
     : "No listings are available in " + (district || "Sri Lanka") + " for this selection.";
   return {
-    ...meta, path, intro, related, trail, noIndex: false,
+    ...meta, path, intro, related, trail, noIndex: false, guide: items.length ? directoryGuide(category, district) : null,
     groups: localLinks.length ? [{ heading: "Browse by city", links: localLinks }] : [],
     relatedHeading: category && district ? "Browse more" : category ? "Browse by district" : "Browse by category",
   };

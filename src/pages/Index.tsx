@@ -1,9 +1,11 @@
 import { asCard, type DbAd } from "@/lib/adCards";
+import { SITE_URL } from "@/lib/catalog";
 import { homeSearch } from "@/lib/homeSearch";
 import { initialCards, loadBatch } from "@/lib/homeFeed";
 import { homeDirectory } from "@/lib/localPages";
 import { homePageSize } from "@/lib/publicListings";
 import { matchesSearch } from "@/lib/cities";
+import Languages from "@/components/Languages";
 import Navbar from "@/components/Navbar";
 import HeroBanner from "@/components/HeroBanner";
 import Sidebar from "@/components/Sidebar";
@@ -11,25 +13,31 @@ import AdCard from "@/components/AdCard";
 import type { AdType } from "@/components/AdCard";
 import AdDetailModal from "@/components/AdDetailModal";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate, useNavigationType, useParams } from "react-router-dom";
+import { browseSize, pageInfo, pagePath, validPage } from "@/lib/browse";
+import NotFound from "./NotFound";
 import { Button } from "@/components/ui/button";
-import { ChevronLeft, ChevronRight } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import PageSeo from "@/components/PageSeo";
 
 const Index = () => {
+  const { number } = useParams();
+  const navigate = useNavigate();
+  const navType = useNavigationType();
+  const requested = number ? Number(number) : 1;
+  const [ready, setReady] = useState(false);
   const [cachedAds] = useState(() => {
     if (typeof window === "undefined") return null;
     const preview = initialCards(document);
     try {
       // Keep later pages intact when returning from a listing.
-      if (preview && !(Number(sessionStorage.getItem("indexCurrentPage")) > 1)) return preview;
+      if (preview && navType !== "POP") return preview;
       const raw = sessionStorage.getItem("indexAdsCacheCityV1");
       if (!raw) return preview;
       const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed) && parsed.length > 0) return parsed as DbAd[];
-    } catch {}
+      if (Array.isArray(parsed) && parsed.length > 0 && (!preview || Number(sessionStorage.getItem("indexScrollY")) > 0)) return parsed as DbAd[];
+    } catch { /* Storage may be unavailable or full. */ }
     return preview;
   });
 
@@ -45,24 +53,20 @@ const Index = () => {
   const [selectedDistrict, setSelectedDistrict] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [isAdmin, setIsAdmin] = useState(false);
-  const [currentPage, setCurrentPage] = useState(() => {
-    if (typeof window === "undefined") return 1;
-    try {
-      const saved = Number(sessionStorage.getItem("indexCurrentPage"));
-      return Number.isSafeInteger(saved) && saved > 0 ? saved : 1;
-    } catch { return 1; }
-  });
+  const [filteredPage, setFilteredPage] = useState(1);
+  const filtering = !!(selectedCategory || selectedCity || selectedDistrict || searchQuery.trim());
+  const currentPage = filtering ? filteredPage : requested;
+  const ADS_PER_PAGE = filtering ? homePageSize : browseSize;
 
   const choosingDistrict = useRef(false);
   const selectDistrict = (district: string | null) => {
     choosingDistrict.current = !!district;
     setSelectedDistrict(district);
     setSelectedCity("");
-    setCurrentPage(1);
+    setFilteredPage(1);
   };
 
   const isInitialPageRender = useRef(true);
-  const ADS_PER_PAGE = homePageSize;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -80,7 +84,7 @@ const Index = () => {
         if (signal.aborted) return;
         const ads = Array.from(new Map([...first, ...more].map(ad => [ad.id, ad])).values());
         setDbAds(ads);
-        setCurrentPage(page => page > Math.ceil(ads.length / homePageSize) ? 1 : page);
+        setReady(true);
         try {
           sessionStorage.setItem("indexAdsCacheCityV1", JSON.stringify(ads.slice(0, 300)));
         } catch { /* Storage may be unavailable or full. */ }
@@ -129,19 +133,22 @@ const Index = () => {
   });
 
   const totalPages = Math.ceil(filteredAds.length / ADS_PER_PAGE);
-  // While the remaining pages load, never slice beyond the available cards.
-  const visiblePage = currentPage > totalPages ? 1 : currentPage;
+  const visiblePage = filtering && currentPage > totalPages ? 1 : currentPage;
+  const waitingForPage = !filtering && requested > 1 && requested > totalPages && !ready && !loadFailed;
   const paginatedAds = filteredAds.slice((visiblePage - 1) * ADS_PER_PAGE, visiblePage * ADS_PER_PAGE);
   const adGridRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    try { sessionStorage.setItem("indexCurrentPage", String(currentPage)); } catch { /* Optional */ }
     if (isInitialPageRender.current) { isInitialPageRender.current = false; return; }
     if (!choosingDistrict.current && adGridRef.current) {
       const offset = adGridRef.current.getBoundingClientRect().top + window.scrollY - 80;
       window.scrollTo({ top: offset, behavior: "smooth" });
     }
   }, [currentPage]);
+
+  useEffect(() => {
+    if (filtering && number) navigate("/", { replace: true });
+  }, [filtering, number, navigate]);
 
   const isInitialFilterRender = useRef(true);
   useEffect(() => {
@@ -150,7 +157,7 @@ const Index = () => {
       choosingDistrict.current = false;
       return;
     }
-    setCurrentPage(1);
+    setFilteredPage(1);
     if (adGridRef.current) {
       const offset = adGridRef.current.getBoundingClientRect().top + window.scrollY - 80;
       window.scrollTo({ top: offset, behavior: "smooth" });
@@ -160,7 +167,10 @@ const Index = () => {
   // Save before the next route resets the scroll position or removes the list.
   useLayoutEffect(() => {
     const handleSave = () => {
-      try { sessionStorage.setItem("indexScrollY", String(window.scrollY)); } catch { /* Optional */ }
+      try {
+        sessionStorage.setItem("indexScrollY", String(window.scrollY));
+        sessionStorage.setItem("indexScrollPage", pagePath(requested));
+      } catch { /* Optional */ }
     };
     window.addEventListener("pagehide", handleSave);
     window.addEventListener("beforeunload", handleSave);
@@ -169,20 +179,23 @@ const Index = () => {
       window.removeEventListener("pagehide", handleSave);
       window.removeEventListener("beforeunload", handleSave);
     };
-  }, []);
+  }, [requested]);
 
   const didRestoreScroll = useRef(false);
   useLayoutEffect(() => {
     if (didRestoreScroll.current) return;
-    if (loading || dbAds.length === 0) return;
-    let saved: string | null;
-    try { saved = sessionStorage.getItem("indexScrollY"); } catch { return; }
+    if (loading || waitingForPage || dbAds.length === 0) return;
+    if (navType !== "POP") { didRestoreScroll.current = true; return; }
+    let saved: string | null = null;
+    try {
+      if (sessionStorage.getItem("indexScrollPage") === pagePath(requested)) saved = sessionStorage.getItem("indexScrollY");
+    } catch { return; }
     if (saved) {
       const y = parseInt(saved, 10);
       if (!isNaN(y) && y > 0) window.scrollTo({ top: y, behavior: "auto" });
     }
     didRestoreScroll.current = true;
-  }, [loading, dbAds.length]);
+  }, [loading, dbAds.length, waitingForPage, navType, requested]);
 
   const handleAdClick = (ad: AdType) => { if (ad.slug) return; setSelectedAd(ad); setModalOpen(true); };
 
@@ -191,21 +204,36 @@ const Index = () => {
     if (totalPages <= 5) { for (let i = 1; i <= totalPages; i++) pages.push(i); } 
     else {
       pages.push(1);
-      if (currentPage > 3) pages.push("...");
-      for (let i = Math.max(2, currentPage - 1); i <= Math.min(totalPages - 1, currentPage + 1); i++) pages.push(i);
-      if (currentPage < totalPages - 2) pages.push("...");
+      if (visiblePage > 3) pages.push("...");
+      for (let i = Math.max(2, visiblePage - 1); i <= Math.min(totalPages - 1, visiblePage + 1); i++) pages.push(i);
+      if (visiblePage < totalPages - 2) pages.push("...");
       pages.push(totalPages);
     }
     return pages;
   };
 
+  if (number && (!validPage(number) || (!filtering && ready && requested > totalPages))) return <NotFound />;
+  const meta = !filtering && number ? pageInfo(requested, paginatedAds) : homeSearch;
+  const pageControl = (target: number, label: string, key: string) => {
+    const current = target === visiblePage;
+    const disabled = target < 1 || target > totalPages;
+    const variant = current ? "default" : "outline";
+    if (!filtering && !disabled && !current) return (
+      <Button asChild key={key} size="sm" variant="outline">
+        <Link to={pagePath(target)} aria-label={String(target) === label ? "Page " + target : label}>{label}</Link>
+      </Button>
+    );
+    return <Button key={key} size="sm" variant={variant} disabled={disabled}
+      aria-current={current ? "page" : undefined} onClick={() => filtering && setFilteredPage(target)}>{label}</Button>;
+  };
+
   return (
     <div className="min-h-screen bg-background">
       <PageSeo
-        title={homeSearch.title}
-        description={homeSearch.description}
-        canonical={homeSearch.schema.url}
-        schema={homeSearch.schema}
+        title={meta.title}
+        description={meta.description}
+        canonical={SITE_URL + meta.path}
+        schema={meta.schema}
         ogImage={homeSearch.image}
         ogWidth="1024"
         ogHeight="938"
@@ -217,7 +245,10 @@ const Index = () => {
           <main className="flex-1 min-w-0">
             <HeroBanner />
             <div className="md:hidden mb-3"><Sidebar selectedCategory={selectedCategory} onCategorySelect={setSelectedCategory} selectedDistrict={selectedDistrict} onDistrictSelect={selectDistrict} selectedCity={selectedCity} onCitySelect={setSelectedCity} searchQuery={searchQuery} onSearchChange={setSearchQuery} /></div>
-            <h1 className="mb-3 text-lg font-semibold sm:text-xl">{homeSearch.h1}</h1>
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-x-3">
+              <h1 className="text-lg font-semibold sm:text-xl">{meta.h1}</h1>
+              <Languages />
+            </div>
             {(selectedCategory || selectedDistrict) && (
               <div className="flex items-center gap-2 mb-4 flex-wrap">
                 {selectedCategory && <span className="text-sm">Category: <span className="text-primary">{selectedCategory}</span></span>}
@@ -235,20 +266,20 @@ const Index = () => {
                   }}>Retry</Button>
                 </div>
               )}
-              {loading ? (
+              {loading || waitingForPage ? (
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 p-3">{Array.from({ length: 6 }).map((_, i) => <div key={i} className="rounded-lg bg-muted animate-pulse h-48" />)}</div>
               ) : (
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 p-3">
-                  {paginatedAds.map((ad) => <AdCard key={`${ad.category}-${ad.dbId}`} ad={ad} onClick={() => handleAdClick(ad)} isAdmin={isAdmin} onDelete={handleDeleteAd} />)}
+                  {paginatedAds.map((ad, i) => <AdCard priority={i === 0} key={`${ad.category}-${ad.dbId}`} ad={ad} onClick={() => handleAdClick(ad)} isAdmin={isAdmin} onDelete={handleDeleteAd} />)}
                 </div>
               )}
               {filteredAds.length === 0 && !loading && !loadFailed && <div className="text-center py-12">No ads found.</div>}
-              {totalPages > 1 && (
-                <div className="flex flex-wrap justify-center gap-1.5 mt-6 pb-4">
-                  <Button variant="outline" size="sm" onClick={() => setCurrentPage(p => Math.max(1, p - 1))} disabled={currentPage === 1}>Prev</Button>
-                  {getPageNumbers().map((p, i) => typeof p === "string" ? <span key={i} className="px-2">...</span> : <Button key={p} aria-current={currentPage === p ? "page" : undefined} variant={currentPage === p ? "default" : "outline"} size="sm" onClick={() => setCurrentPage(p as number)}>{p}</Button>)}
-                  <Button variant="outline" size="sm" onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))} disabled={currentPage === totalPages}>Next</Button>
-                </div>
+              {totalPages > 1 && !waitingForPage && (
+                <nav className="flex flex-wrap justify-center gap-1.5 mt-6 pb-4" aria-label="Listing pages">
+                  {pageControl(visiblePage - 1, "Prev", "prev")}
+                  {getPageNumbers().map((p, i) => typeof p === "string" ? <span key={"gap-" + i} className="px-2">…</span> : pageControl(p, String(p), "number-" + p))}
+                  {pageControl(visiblePage + 1, "Next", "next")}
+                </nav>
               )}
             </div>
             {dbAds.length > 0 && (

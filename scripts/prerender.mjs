@@ -10,7 +10,8 @@ import { renderHtml } from "./render-html.mjs";
 
 const STATIC_PAGES = [
   { ...homeSearch, groups: homeDirectory() },
-  { ...aboutPage, intro: [aboutPage.intro, aboutPage.posting].join("\n\n"),
+  { ...aboutPage, intro: [aboutPage.intro, aboutPage.findHeading, aboutPage.find,
+      "How to post an ad in Sri Lanka", aboutPage.posting, "Report a suspicious ad", aboutPage.report].join("\n\n"),
     relatedHeading: "Get help", related: [["/contact", "Contact support"], ["/blogs", "Read the guides"]] },
   { ...contactPage, links: [["https://wa.me/94789663179", "Chat on WhatsApp"], ["mailto:support@ads-sl.com", "Email support"]] },
   { ...privacyPage, links: [["/about", "About Us"], ["/terms", "Terms of Service"]] },

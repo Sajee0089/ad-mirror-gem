@@ -32,7 +32,7 @@ const badgeStyles: Record<string, string> = {
   nra: "bg-badge-nra text-primary-foreground",
 };
 
-const AdCard = ({ ad, onClick, isAdmin, onDelete }: { ad: AdType; onClick?: () => void; isAdmin?: boolean; onDelete?: (ad: AdType) => void }) => {
+const AdCard = ({ ad, onClick, isAdmin, onDelete, priority = false }: { ad: AdType; priority?: boolean; onClick?: () => void; isAdmin?: boolean; onDelete?: (ad: AdType) => void }) => {
   const href = ad.slug ? getAdUrl(ad.slug) : "#";
   const city = ad.city && ad.city !== ad.location ? ad.city : null;
 
@@ -71,7 +71,8 @@ const AdCard = ({ ad, onClick, isAdmin, onDelete }: { ad: AdType; onClick?: () =
             src={ad.image}
             alt={ad.title}
             className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-            loading="lazy"
+            width={176} height={176} decoding="async"
+            loading={priority ? "eager" : "lazy"}
           />
         </div>
         <div className="ad-card-copy flow-root px-2 pt-2 sm:px-3 sm:pt-3 relative">

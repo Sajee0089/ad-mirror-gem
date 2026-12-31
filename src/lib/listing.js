@@ -1,5 +1,5 @@
 import { categorySlugMap, districts, districtToSlug } from "./catalog.js";
-import { breadcrumbs, searchTitle } from "./searchContent.js";
+import { breadcrumbs, searchTitle, articleTimestamp, excerpt } from "./searchContent.js";
 // Shared by the submission forms, React and the public HTML renderer.
 export function parsePrice(input) {
   const text = input.trim();
@@ -30,12 +30,14 @@ export function listingMetadata(ad, url) {
   if (districts.includes(ad.location)) trail.push(["/district/" + districtToSlug(ad.location), ad.location]);
   if (Object.hasOwn(categorySlugMap, ad.category)) trail.push(["/" + categorySlugMap[ad.category], ad.category]);
   trail.push(["/ad/" + ad.slug, title]);
+  const published = articleTimestamp(ad.approved_at || ad.created_at);
   const page = {
     "@context": "https://schema.org",
     "@type": "ItemPage",
     breadcrumb: breadcrumbs(trail),
     name: title, description: description.slice(0, 500), url,
     ...(image && { image }),
+    ...(published && { datePublished: published }),
   };
   // Ads SL hosts classifieds. It does not sell or fulfill these listings.
   if (price) page.mainEntity = {
@@ -45,7 +47,7 @@ export function listingMetadata(ad, url) {
   };
   return {
     title: searchTitle(title, ad.location),
-    description: [ad.category, locationLabel(ad), price, description].filter(Boolean).join(" · ").slice(0, 165),
+    description: excerpt([ad.category, locationLabel(ad), price, description].filter(Boolean).join(" · "), 165),
     image, page,
   };
 }
